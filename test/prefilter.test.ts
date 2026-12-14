@@ -23,14 +23,14 @@ describe("prefilter", () => {
   });
 
   it("matches title variants", () => {
-    for (const title of ["Senior Backend Engineer", "Front End Developer", "Software Development Engineer II", "Laravel Developer", "SDE III"]) {
+    for (const title of ["Senior Backend Engineer", "Front End Developer", "Software Development Engineer II", "Laravel Developer", "SDE III", "Junior Web Developer", "QA Automation Engineer", "SDET"]) {
       expect(prefilter(job({ title }), rules).pass, title).toBe(true);
     }
   });
 
   it("rejects unrelated and excluded titles", () => {
     expect(prefilter(job({ title: "Data Analyst" }), rules).pass).toBe(false);
-    expect(prefilter(job({ title: "Junior Web Developer" }), rules).pass).toBe(false);
+    expect(prefilter(job({ title: "Web Development Intern" }), rules).pass).toBe(false);
     expect(prefilter(job({ title: "Engineering Manager, Backend" }), rules).pass).toBe(false);
   });
 
