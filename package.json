@@ -7,12 +7,14 @@
   "scripts": {
     "check-profile": "tsx src/cli/check-profile.ts",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "discover": "tsx --env-file-if-exists=.env src/cli/discover.ts"
   },
   "engines": {
     "node": ">=20"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.21.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {

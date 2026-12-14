@@ -7,8 +7,8 @@ Finds developer jobs that match your profile, tailors each application with Clau
 | Step | What | Status |
 |---|---|---|
 | 1 | Profile, answer bank and matching rules | Done |
-| 2 | Find and score jobs (job boards + company career sites, Claude scoring) | Next |
-| 3 | Auto-apply engine (Playwright; Greenhouse, Lever, Ashby, Workable, remote and PH boards). LinkedIn and Indeed go to a one-click approval queue because their terms ban bots. | Planned |
+| 2 | Find and score jobs (job boards + company career sites, Claude scoring) | Done |
+| 3 | Auto-apply engine (Playwright; Greenhouse, Lever, Ashby, Workable, remote and PH boards). LinkedIn and Indeed go to a one-click approval queue because their terms ban bots. | Next |
 | 4 | Tracking dashboard | Planned |
 
 ## Setup
@@ -21,6 +21,7 @@ mkdir data
 cp examples/*.example.json data/   # then rename to profile.json, answers.json, rules.json
 cp /path/to/your/resume.pdf data/resume.pdf
 npm run check-profile
+cp .env.example .env               # then paste your Claude API key into .env
 ```
 
 Your personal files live in `data/`, which is git-ignored, so your phone number, email and salary never reach this public repository. Set `JOBHUNT_DATA` to use another folder.
@@ -32,6 +33,28 @@ Your personal files live in `data/`, which is git-ignored, so your phone number,
 - **rules.json**: target titles, title words to skip, where you'll work (remote / on-site areas), minimum monthly salary with exchange rates for converting foreign salaries, the minimum match level (`qualified` or `partial`), and the daily cap.
 
 Update `salary.exchangeRates` now and then; they're used only to compare posted salaries with your minimum.
+
+## Finding and scoring jobs
+
+```bash
+npm run discover                  # collect, filter, and score up to 150 new jobs
+npm run discover -- --no-score    # collect and filter only (free)
+npm run discover -- --limit 30    # score at most 30 jobs
+```
+
+Jobs are saved in `data/jobhunt.db` (SQLite), so each job is fetched and scored once. The same job on several boards counts once.
+
+**Sources**
+
+- Remote job boards with public APIs: Remotive, RemoteOK, Himalayas, Jobicy, Arbeitnow.
+- Company career sites on Greenhouse, Lever and Ashby. List the companies in `data/companies.json` by their board name (the part after `boards.greenhouse.io/`, `jobs.lever.co/` or `jobs.ashbyhq.com/`). A wrong name just shows a warning.
+- JobStreet, Kalibrr, OnlineJobs.ph, LinkedIn and Indeed have no public API; they come with the browser automation in step 3.
+
+**Scoring**
+
+Each job that passes the filter below goes to Claude with your profile. Claude rates it `qualified`, `partial` or `not_fit`, with a 0-100 fit, matched and missing skills, and any deal-breakers. Jobs at or above `minimumMatch` get status `to_apply`.
+
+The model defaults to `claude-opus-5-5`. Set `JOBHUNT_SCORE_MODEL=claude-haiku-5-5` in `.env` for a much cheaper (less careful) screen. Each run prints tokens used and an estimated cost.
 
 ## How a job gets filtered
 

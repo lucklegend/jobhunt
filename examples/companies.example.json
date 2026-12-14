@@ -1,0 +1,5 @@
+{
+  "greenhouse": ["gitlab", "canonical"],
+  "lever": [],
+  "ashby": ["supabase"]
+}
