@@ -1,0 +1,17 @@
+{
+  "name": { "first": "Juan", "last": "Dela Cruz" },
+  "email": "you@example.com",
+  "phone": "+63 900 000 0000",
+  "location": { "city": "City of San Fernando", "province": "Pampanga", "country": "Philippines", "postalCode": "2000", "timezone": "Asia/Manila" },
+  "links": { "linkedin": "https://www.linkedin.com/in/your-name/", "github": "https://github.com/your-name" },
+  "headline": "Full Stack Developer",
+  "summary": "One paragraph about you.",
+  "yearsOfExperience": 5,
+  "skills": { "languages": ["PHP", "JavaScript"], "frameworks": ["Laravel", "Vue.js"], "infra": ["Docker"], "cms": [], "databases": ["MySQL"] },
+  "experience": [
+    { "title": "Web Developer", "company": "Example Co.", "location": "Manila, Philippines", "start": "2022-01", "end": null, "highlights": ["Built things."] }
+  ],
+  "education": [{ "degree": "BS Information Technology", "school": "Example University", "location": "Philippines", "start": 2015, "end": 2019 }],
+  "certifications": [],
+  "resumeFile": "resume.pdf"
+}

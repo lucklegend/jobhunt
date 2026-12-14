@@ -1,0 +1,15 @@
+[
+  { "id": "authorized", "patterns": ["authori[sz]ed to work", "legally (allowed|eligible) to work", "right to work"], "answer": "Yes", "options": ["Yes"] },
+  { "id": "sponsorship", "patterns": ["sponsor", "visa"], "answer": "No", "options": ["No"] },
+  { "id": "notice", "patterns": ["notice period", "when can you start", "start date", "availability", "available to start"], "answer": "Immediately", "options": ["Immediately", "Immediate", "0 days", "Less than 2 weeks"] },
+  { "id": "salary", "patterns": ["salary", "compensation", "expected pay", "pay expectation", "rate"], "answer": "70000" },
+  { "id": "salary_currency", "patterns": ["currency"], "answer": "PHP", "options": ["PHP", "Philippine Peso"] },
+  { "id": "years", "patterns": ["years of (professional |relevant )?experience", "how many years"], "answer": "10" },
+  { "id": "remote_ok", "patterns": ["comfortable working remote", "work remotely", "remote work"], "answer": "Yes", "options": ["Yes"] },
+  { "id": "relocate", "patterns": ["relocat"], "answer": "No", "options": ["No"] },
+  { "id": "english", "patterns": ["english proficiency", "level of english", "english level"], "answer": "Fluent", "options": ["Fluent", "Professional", "Advanced", "C1"] },
+  { "id": "timezone", "patterns": ["time ?zone", "overlap with"], "answer": "UTC+8 (Philippines). Flexible to overlap with other time zones." },
+  { "id": "how_heard", "patterns": ["how did you hear", "where did you (find|hear)", "referr?al source"], "answer": "Job board", "options": ["Job board", "Job Board", "Online job board", "Other"] },
+  { "id": "gender", "patterns": ["gender", "pronoun"], "answer": "Prefer not to say", "options": ["Prefer not to say", "Decline to self-identify", "I don't wish to answer"] },
+  { "id": "ethnicity", "patterns": ["race", "ethnicity", "veteran", "disability"], "answer": "Prefer not to say", "options": ["Prefer not to say", "Decline to self-identify", "I don't wish to answer"] }
+]

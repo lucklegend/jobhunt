@@ -1,0 +1,6 @@
+node_modules/
+dist/
+.env
+# Personal data: your real profile, answers, rules and resume live here and are never committed.
+data/
+output/
