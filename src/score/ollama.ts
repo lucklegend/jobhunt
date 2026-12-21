@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { checkOllama, ollamaChat, ollamaConfig, type FetchLike, type OllamaConfig } from "../ollama/client.js";
 import type { Job } from "../match/prefilter.js";
 import type { Profile, Rules } from "../profile/schema.js";
 import { jobMessage, ScoreSchema, systemPrompt, type JobScorer, type Score } from "./score.js";
@@ -9,18 +10,14 @@ import { jobMessage, ScoreSchema, systemPrompt, type JobScorer, type Score } fro
  */
 export class OllamaScorer implements JobScorer {
   readonly model: string;
-  private host: string;
+  private config: OllamaConfig;
   private system: string;
   private format = z.toJSONSchema(ScoreSchema);
-  private fetchImpl: typeof fetch;
 
-  constructor(profile: Profile, rules: Rules, opts: { model?: string; host?: string; fetchImpl?: typeof fetch } = {}) {
-    this.model = opts.model ?? process.env.JOBHUNT_OLLAMA_MODEL ?? "qwen3:8b";
-    let host = (opts.host ?? process.env.OLLAMA_HOST ?? "http://127.0.0.1:11434").replace(/\/$/, "");
-    if (!/^https?:\/\//.test(host)) host = `http://${host}`;
-    this.host = host;
+  constructor(profile: Profile, rules: Rules, opts: { model?: string; host?: string; fetchImpl?: FetchLike } = {}) {
+    this.config = ollamaConfig(opts);
+    this.model = this.config.model;
     this.system = systemPrompt(profile, rules);
-    this.fetchImpl = opts.fetchImpl ?? ((...a) => fetch(...a));
   }
 
   get name() {
@@ -29,40 +26,21 @@ export class OllamaScorer implements JobScorer {
 
   /** Throws a readable error if Ollama isn't running or the model isn't pulled. */
   async check(): Promise<void> {
-    let res: Response;
-    try {
-      res = await this.fetchImpl(`${this.host}/api/tags`);
-    } catch {
-      throw new Error(`Ollama isn't running at ${this.host}. Start the Ollama app, or set JOBHUNT_SCORER=keyword.`);
-    }
-    const { models = [] } = (await res.json()) as { models?: { name: string }[] };
-    const want = this.model.includes(":") ? this.model : `${this.model}:latest`;
-    if (!models.some((m) => m.name === want)) {
-      throw new Error(`Ollama model ${this.model} isn't installed. Run: ollama pull ${this.model}`);
-    }
+    await checkOllama(this.config, "Start the Ollama app, or set JOBHUNT_SCORER=keyword.");
   }
 
   async score(job: Job): Promise<Score> {
-    const res = await this.fetchImpl(`${this.host}/api/chat`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        model: this.model,
-        stream: false,
-        think: false,
-        format: this.format,
-        options: { temperature: 0 },
-        messages: [
-          { role: "system", content: this.system },
-          { role: "user", content: `${jobMessage(job)}\n\nReply with the JSON rating only.` },
-        ],
-      }),
+    const content = await ollamaChat(this.config, {
+      format: this.format,
+      options: { temperature: 0 },
+      messages: [
+        { role: "system", content: this.system },
+        { role: "user", content: `${jobMessage(job)}\n\nReply with the JSON rating only.` },
+      ],
     });
-    if (!res.ok) throw new Error(`Ollama returned HTTP ${res.status}: ${await res.text()}`);
-    const body = (await res.json()) as { message?: { content?: string } };
     let raw: unknown;
     try {
-      raw = JSON.parse(body.message?.content ?? "null");
+      raw = JSON.parse(content);
     } catch {
       raw = null;
     }

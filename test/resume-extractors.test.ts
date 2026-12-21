@@ -1,0 +1,121 @@
+import { describe, expect, it } from "vitest";
+import type { FetchLike } from "../src/ollama/client.js";
+import { claudeExtractor, createExtractor, ollamaExtractor, type CreateMessage } from "../src/resume/extractors.js";
+
+const req = { system: "SYSTEM", messages: [{ role: "user" as const, content: "resume text" }], attempt: 1 };
+
+function json(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+}
+
+/** Fake Ollama: tags lists the given models; chat replies with `reply` and records each request body. */
+function fakeOllama(models: string[], reply = "{}") {
+  const chats: Record<string, unknown>[] = [];
+  const fetchImpl: FetchLike = async (url, init) => {
+    if (url.endsWith("/api/tags")) return json({ models: models.map((name) => ({ name })) });
+    const body: unknown = JSON.parse(String(init?.body));
+    if (typeof body === "object" && body !== null) chats.push({ ...body });
+    return json({ message: { content: reply } });
+  };
+  return { fetchImpl, chats };
+}
+
+function fakeClaude(content: { type: string; text?: string }[], stop_reason: string | null = "end_turn") {
+  const calls: Parameters<CreateMessage>[0][] = [];
+  const createMessage: CreateMessage = async (params) => {
+    calls.push(params);
+    return { content, stop_reason };
+  };
+  return { createMessage, calls };
+}
+
+describe("ollamaExtractor", () => {
+  it("sends the schema without resumeFile, think:false and a larger context", async () => {
+    const { fetchImpl, chats } = fakeOllama(["m:1"], '{"ok":true}');
+    const extractor = createExtractor("ollama", { env: { JOBHUNT_OLLAMA_MODEL: "m:1" }, fetchImpl });
+    const e = await extractor;
+    expect(e.name).toBe("Ollama (m:1)");
+    expect(await e.extract(req)).toBe('{"ok":true}');
+
+    const body = chats[0];
+    expect(body.think).toBe(false);
+    expect(body.stream).toBe(false);
+    expect(body.options).toEqual({ temperature: 0, num_ctx: 16384 });
+    expect(body.messages).toEqual([{ role: "system", content: "SYSTEM" }, ...req.messages]);
+    expect(body.format).toMatchObject({ required: expect.arrayContaining(["experience"]) });
+    expect(body.format).not.toMatchObject({ required: expect.arrayContaining(["resumeFile"]) });
+  });
+
+  it("raises the temperature on retries", async () => {
+    const { fetchImpl, chats } = fakeOllama(["m:1"]);
+    const e = ollamaExtractor({ host: "http://h", model: "m:1", fetchImpl });
+    await e.extract({ ...req, attempt: 2 });
+    expect(chats[0].options).toEqual({ temperature: 0.3, num_ctx: 16384 });
+  });
+});
+
+describe("claudeExtractor", () => {
+  it("asks for structured output without a parse step", async () => {
+    const { createMessage, calls } = fakeClaude([{ type: "text", text: "{}" }]);
+    const e = claudeExtractor({ createMessage, model: "claude-test" });
+    expect(e.name).toBe("Claude (claude-test)");
+    await e.extract(req);
+    expect(calls[0]).toMatchObject({ model: "claude-test", max_tokens: 8000, system: "SYSTEM", messages: req.messages });
+    expect(calls[0].output_config?.format?.type).toBe("json_schema");
+  });
+
+  it("returns the first text block, skipping other blocks", async () => {
+    const { createMessage } = fakeClaude([{ type: "thinking" }, { type: "text", text: "first" }, { type: "text", text: "second" }]);
+    expect(await claudeExtractor({ createMessage, model: "m" }).extract(req)).toBe("first");
+  });
+
+  it("throws on a refusal, on max_tokens and on a reply with no text", async () => {
+    const text = [{ type: "text", text: "{}" }];
+    const run = (content: { type: string; text?: string }[], stop: string) =>
+      claudeExtractor({ createMessage: fakeClaude(content, stop).createMessage, model: "m" }).extract(req);
+    await expect(run(text, "refusal")).rejects.toThrow("declined");
+    await expect(run(text, "max_tokens")).rejects.toThrow("cut off");
+    await expect(run([{ type: "thinking" }], "end_turn")).rejects.toThrow("no text");
+  });
+
+  it("does not put resume text in its errors", async () => {
+    const { createMessage } = fakeClaude([{ type: "text", text: "{}" }], "refusal");
+    const err = await claudeExtractor({ createMessage, model: "m" })
+      .extract({ ...req, messages: [{ role: "user", content: "SECRET-RESUME-TEXT" }] })
+      .catch((e: unknown) => e);
+    expect(String(err)).not.toContain("SECRET-RESUME-TEXT");
+  });
+});
+
+describe("createExtractor", () => {
+  it("defaults to Ollama", async () => {
+    const { fetchImpl } = fakeOllama(["qwen3:8b"]);
+    expect((await createExtractor(undefined, { env: {}, fetchImpl })).name).toBe("Ollama (qwen3:8b)");
+  });
+
+  it("follows JOBHUNT_SCORER from the environment", async () => {
+    const { createMessage } = fakeClaude([]);
+    const e = await createExtractor(undefined, { env: { JOBHUNT_SCORER: "claude", JOBHUNT_SCORE_MODEL: "claude-x" }, createMessage });
+    expect(e.name).toBe("Claude (claude-x)");
+  });
+
+  it("uses Ollama for keyword and says so", async () => {
+    const { fetchImpl } = fakeOllama(["qwen3:8b"]);
+    const lines: string[] = [];
+    const e = await createExtractor("keyword", { env: {}, fetchImpl, log: (l) => lines.push(l) });
+    expect(e.name).toBe("Ollama (qwen3:8b)");
+    expect(lines).toEqual(["JOBHUNT_SCORER=keyword has no AI model; using Ollama for the import."]);
+  });
+
+  it("does not fall back when Ollama is down or the model is missing", async () => {
+    const down: FetchLike = async () => {
+      throw new Error("ECONNREFUSED");
+    };
+    await expect(createExtractor("ollama", { env: {}, fetchImpl: down })).rejects.toThrow("set JOBHUNT_SCORER=claude");
+    await expect(createExtractor("ollama", { env: {}, fetchImpl: fakeOllama([]).fetchImpl })).rejects.toThrow("ollama pull qwen3:8b");
+  });
+
+  it("rejects an unknown kind", async () => {
+    await expect(createExtractor("gpt", { env: {} })).rejects.toThrow('Unknown JOBHUNT_SCORER "gpt". Use ollama, keyword or claude.');
+  });
+});

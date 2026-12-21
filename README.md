@@ -18,12 +18,16 @@ Requires Node 20+.
 ```bash
 npm install
 mkdir data
-cp examples/*.example.json data/   # then rename to profile.json, answers.json, rules.json
+cp examples/answers.example.json data/answers.json
+cp examples/rules.example.json data/rules.json
 cp /path/to/your/resume.pdf data/resume.pdf
-npm run check-profile
 cp .env.example .env               # pick a scorer (default: free local Ollama)
 ollama pull qwen3:8b               # once, if using Ollama
+npm run import-resume              # builds data/profile.json from the resume
+npm run check-profile
 ```
+
+Prefer to type it yourself? Copy `examples/profile.example.json` to `data/profile.json` and fill it in instead of running `import-resume`.
 
 Your personal files live in `data/`, which is git-ignored, so your phone number, email and salary never reach this public repository. Set `JOBHUNT_DATA` to use another folder.
 
@@ -34,6 +38,20 @@ Your personal files live in `data/`, which is git-ignored, so your phone number,
 - **rules.json**: target titles, title words to skip, where you'll work (remote / on-site areas), minimum monthly salary with exchange rates for converting foreign salaries, the minimum match level (`qualified` or `partial`), and the daily cap.
 
 Update `salary.exchangeRates` now and then; they're used only to compare posted salaries with your minimum.
+
+## Importing your resume
+
+```bash
+npm run import-resume                         # data/resume.pdf -> data/profile.json
+npm run import-resume -- --out data/profile.imported.json   # write somewhere else to compare
+npm run import-resume -- --force              # replace a profile you already filled in
+```
+
+The AI model is the one set by `JOBHUNT_SCORER` and `JOBHUNT_OLLAMA_MODEL`. With `ollama` the resume stays on your machine. With `claude` the resume text is sent to Anthropic and uses tokens. `keyword` has no AI, so the import uses Ollama.
+
+An existing `profile.json` is never overwritten without `--force`, and `--force` keeps the old file as `profile.json.bak`. The command tries up to 3 times and only writes a profile that passes the format check. If it fails, look at `data/profile.import-failed.json` and fix it by hand.
+
+Always read the result before you rely on it. Small models can miss or invent details.
 
 ## Finding and scoring jobs
 
