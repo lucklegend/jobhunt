@@ -1,5 +1,6 @@
 /**
- * Step 2: collect jobs from every source, filter them, and score the survivors with Claude.
+ * Step 2: collect jobs from every source, filter them, and score the survivors
+ * with Ollama, keyword matching or Claude (JOBHUNT_SCORER in .env).
  *   npm run discover                 # fetch, filter and score up to 150 jobs
  *   npm run discover -- --no-score   # fetch and filter only (no API cost)
  *   npm run discover -- --limit 50   # score at most 50 jobs this run
@@ -10,7 +11,8 @@ import { parseArgs } from "node:util";
 import Anthropic from "@anthropic-ai/sdk";
 import { prefilter } from "../match/prefilter.js";
 import { loadSetup } from "../profile/load.js";
-import { meetsMinimum, Scorer } from "../score/score.js";
+import { createScorer } from "../score/factory.js";
+import { meetsMinimum } from "../score/score.js";
 import { atsSources, type Companies } from "../sources/ats.js";
 import { boardSources } from "../sources/boards.js";
 import type { Source } from "../sources/util.js";
@@ -21,12 +23,6 @@ const { values: args } = parseArgs({
 });
 const dataDir = process.env.JOBHUNT_DATA ?? "data";
 
-/** USD per million tokens: input, output, cache read, cache write (5 min). */
-const PRICES: Record<string, [number, number, number, number]> = {
-  "claude-opus-5-5": [4, 20, 0.2, 5],
-  "claude-sonnet-5-5": [2, 10, 0.1, 2.5],
-  "claude-haiku-5-5": [0.1, 0.5, 0.01, 0.125],
-};
 
 async function loadCompanies(): Promise<Companies> {
   try {
@@ -76,11 +72,11 @@ console.log(`Filtered ${unfiltered.length} new jobs: ${passed} passed title/loca
 
 if (!args["no-score"]) {
   const toScore = store.unscored(Number(args.limit));
-  const scorer = new Scorer(profile, rules);
-  console.log(`Scoring ${toScore.length} jobs with ${scorer.model}...`);
+  const scorer = await createScorer(profile, rules);
+  console.log(`Scoring ${toScore.length} jobs with ${scorer.name}...`);
   let good = 0;
   let failed = 0;
-  await mapLimit(toScore, 4, async (job) => {
+  await mapLimit(toScore, scorer.name.startsWith("Ollama") ? 1 : 4, async (job) => {
     try {
       const score = await scorer.score(job);
       const ok = meetsMinimum(score, rules);
@@ -96,11 +92,8 @@ if (!args["no-score"]) {
       console.warn(`  could not score ${job.title} @ ${job.company}: ${(e as Error).message}`);
     }
   });
-  const p = PRICES[scorer.model];
-  const u = scorer.usage;
-  const cost = p ? (u.input * p[0] + u.output * p[1] + u.cacheRead * p[2] + u.cacheWrite * p[3]) / 1e6 : undefined;
   console.log(`${good} jobs ready to apply${failed ? `, ${failed} could not be scored` : ""}.`);
-  console.log(`Tokens: ${u.input} in, ${u.cacheRead} cached, ${u.output} out${cost === undefined ? "" : ` (about $${cost.toFixed(2)})`}.`);
+  if (scorer.report) console.log(scorer.report());
 }
 
 console.log("Totals by status:", store.counts());

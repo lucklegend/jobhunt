@@ -27,7 +27,7 @@ export function meetsMinimum(score: Score, rules: Rules): boolean {
   return LEVELS[score.level] >= LEVELS[rules.minimumMatch];
 }
 
-function systemPrompt(profile: Profile, rules: Rules): string {
+export function systemPrompt(profile: Profile, rules: Rules): string {
   // Kept identical across calls so it is served from the prompt cache.
   const candidate = {
     headline: profile.headline,
@@ -55,7 +55,7 @@ Candidate profile:
 ${JSON.stringify(candidate, null, 1)}`;
 }
 
-function jobMessage(job: Job): string {
+export function jobMessage(job: Job): string {
   const pay = job.salary
     ? `${job.salary.currency} ${job.salary.min ?? "?"}-${job.salary.max ?? "?"} per ${job.salary.period}`
     : "not listed";
@@ -68,10 +68,21 @@ Pay: ${pay}
 ${job.description}`;
 }
 
-export class Scorer {
+/** Anything that can rate a job. */
+export interface JobScorer {
+  readonly name: string;
+  score(job: Job): Promise<Score>;
+  /** Printed after a run, e.g. token use and cost. */
+  report?(): string;
+}
+
+export class Scorer implements JobScorer {
   private client: Anthropic;
   private system: string;
   readonly model: string;
+  get name() {
+    return `Claude (${this.model})`;
+  }
   usage = { input: 0, cacheRead: 0, cacheWrite: 0, output: 0 };
 
   constructor(profile: Profile, rules: Rules, opts: { client?: Anthropic; model?: string } = {}) {
@@ -98,4 +109,18 @@ export class Scorer {
     if (!response.parsed_output) throw new Error(`No score returned for "${job.title}" (stop: ${response.stop_reason})`);
     return response.parsed_output;
   }
+
+  report(): string {
+    const p = PRICES[this.model];
+    const u = this.usage;
+    const cost = p ? (u.input * p[0] + u.output * p[1] + u.cacheRead * p[2] + u.cacheWrite * p[3]) / 1e6 : undefined;
+    return `Tokens: ${u.input} in, ${u.cacheRead} cached, ${u.output} out${cost === undefined ? "" : ` (about $${cost.toFixed(2)})`}.`;
+  }
 }
+
+/** USD per million tokens: input, output, cache read, cache write (5 min). */
+const PRICES: Record<string, [number, number, number, number]> = {
+  "claude-opus-5-5": [4, 20, 0.2, 5],
+  "claude-sonnet-5-5": [2, 10, 0.1, 2.5],
+  "claude-haiku-5-5": [0.1, 0.5, 0.01, 0.125],
+};

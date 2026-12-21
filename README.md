@@ -21,7 +21,8 @@ mkdir data
 cp examples/*.example.json data/   # then rename to profile.json, answers.json, rules.json
 cp /path/to/your/resume.pdf data/resume.pdf
 npm run check-profile
-cp .env.example .env               # then paste your Claude API key into .env
+cp .env.example .env               # pick a scorer (default: free local Ollama)
+ollama pull qwen3:8b               # once, if using Ollama
 ```
 
 Your personal files live in `data/`, which is git-ignored, so your phone number, email and salary never reach this public repository. Set `JOBHUNT_DATA` to use another folder.
@@ -52,9 +53,13 @@ Jobs are saved in `data/jobhunt.db` (SQLite), so each job is fetched and scored 
 
 **Scoring**
 
-Each job that passes the filter below goes to Claude with your profile. Claude rates it `qualified`, `partial` or `not_fit`, with a 0-100 fit, matched and missing skills, and any deal-breakers. Jobs at or above `minimumMatch` get status `to_apply`.
+Each job that passes the filter below is rated `qualified`, `partial` or `not_fit`, with a 0-100 fit, matched and missing skills, and any deal-breakers. Jobs at or above `minimumMatch` get status `to_apply`. Pick the scorer with `JOBHUNT_SCORER` in `.env`:
 
-The model defaults to `claude-opus-5-5`. Set `JOBHUNT_SCORE_MODEL=claude-haiku-5-5` in `.env` for a much cheaper (less careful) screen. Each run prints tokens used and an estimated cost.
+| Scorer | Cost | Notes |
+|---|---|---|
+| `ollama` (default) | Free | A local AI model via [Ollama](https://ollama.com). Install Ollama, then `ollama pull qwen3:8b` once. On a slower PC use `qwen3:4b` (set `JOBHUNT_OLLAMA_MODEL`). If Ollama isn't running, the run falls back to `keyword`. |
+| `keyword` | Free | No AI: compares the tech words in the posting with your skills. Fast but crude. |
+| `claude` | Paid API | Most accurate. Needs `ANTHROPIC_API_KEY`; model set by `JOBHUNT_SCORE_MODEL`. Prints tokens and cost after each run. |
 
 ## How a job gets filtered
 
