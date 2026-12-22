@@ -35,6 +35,7 @@ describe("ollamaExtractor", () => {
     const extractor = createExtractor("ollama", { env: { JOBHUNT_OLLAMA_MODEL: "m:1" }, fetchImpl });
     const e = await extractor;
     expect(e.name).toBe("Ollama (m:1)");
+    expect(e.sendsDataOffMachine).toBe(false);
     expect(await e.extract(req)).toBe('{"ok":true}');
 
     const body = chats[0];
@@ -59,6 +60,7 @@ describe("claudeExtractor", () => {
     const { createMessage, calls } = fakeClaude([{ type: "text", text: "{}" }]);
     const e = claudeExtractor({ createMessage, model: "claude-test" });
     expect(e.name).toBe("Claude (claude-test)");
+    expect(e.sendsDataOffMachine).toBe(true);
     await e.extract(req);
     expect(calls[0]).toMatchObject({ model: "claude-test", max_tokens: 8000, system: "SYSTEM", messages: req.messages });
     expect(calls[0].output_config?.format?.type).toBe("json_schema");
@@ -71,8 +73,9 @@ describe("claudeExtractor", () => {
 
   it("throws on a refusal, on max_tokens and on a reply with no text", async () => {
     const text = [{ type: "text", text: "{}" }];
-    const run = (content: { type: string; text?: string }[], stop: string) =>
-      claudeExtractor({ createMessage: fakeClaude(content, stop).createMessage, model: "m" }).extract(req);
+    function run(content: { type: string; text?: string }[], stop: string): Promise<string> {
+      return claudeExtractor({ createMessage: fakeClaude(content, stop).createMessage, model: "m" }).extract(req);
+    }
     await expect(run(text, "refusal")).rejects.toThrow("declined");
     await expect(run(text, "max_tokens")).rejects.toThrow("cut off");
     await expect(run([{ type: "thinking" }], "end_turn")).rejects.toThrow("no text");

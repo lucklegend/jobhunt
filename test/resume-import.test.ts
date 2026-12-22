@@ -29,6 +29,7 @@ function fakeExtractor(replies: string[]) {
   const requests: ExtractRequest[] = [];
   const extractor: ProfileExtractor = {
     name: "Fake",
+    sendsDataOffMachine: false,
     async extract(req) {
       requests.push(req);
       const reply = replies.shift();

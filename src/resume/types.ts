@@ -20,6 +20,8 @@ export interface ExtractRequest {
 /** Turns resume text into a profile with some AI model. */
 export interface ProfileExtractor {
   readonly name: string;
+  /** True when the resume text leaves this machine, so the CLI must say so before sending it. */
+  readonly sendsDataOffMachine: boolean;
   /** Returns the model's raw reply, which should be profile JSON but is not trusted to be. */
   extract(req: ExtractRequest): Promise<string>;
 }

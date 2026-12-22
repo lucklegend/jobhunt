@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isRecord } from "./is-record.js";
 
 /** "-" and "()" normalise to "", so they are covered by the empty string. */
 const PLACEHOLDERS = new Set(["", "n/a", "na", "none", "null", "unknown", "not specified", "not provided", "not available"]);
@@ -71,10 +72,6 @@ export function repairProfile(raw: unknown, opts: { fallbackTimezone: string }):
     profile.certifications = certs;
   }
   return { value: profile, notes };
-}
-
-function isRecord(v: unknown): v is Record<string, unknown> {
-  return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 
 function trimRecord(record: Record<string, unknown>): Record<string, unknown> {

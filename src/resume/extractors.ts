@@ -17,6 +17,7 @@ const ollamaFormat = z.toJSONSchema(ResumeProfileSchema);
 export function ollamaExtractor(config: OllamaConfig): ProfileExtractor {
   return {
     name: `Ollama (${config.model})`,
+    sendsDataOffMachine: false,
     extract(req) {
       return ollamaChat(config, {
         messages: [{ role: "system", content: req.system }, ...req.messages],
@@ -32,6 +33,7 @@ export function ollamaExtractor(config: OllamaConfig): ProfileExtractor {
 export function claudeExtractor(deps: { createMessage: CreateMessage; model: string }): ProfileExtractor {
   return {
     name: `Claude (${deps.model})`,
+    sendsDataOffMachine: true,
     async extract(req) {
       const response = await deps.createMessage({
         model: deps.model,
