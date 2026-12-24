@@ -53,6 +53,22 @@ describe("repairProfile", () => {
     expect(value).toHaveProperty("experience.0.highlights", ["Built the billing API."]);
   });
 
+  it("keeps a lone word in a name field that could be a real name", () => {
+    const raw = { ...validProfile(), name: { first: "None", middle: "Unknown", last: "Na" } };
+    const { value, notes } = repairProfile(raw, opts);
+    expect(value).toHaveProperty("name", { first: "None", middle: "Unknown", last: "Na" });
+    expect(notes).toEqual([]);
+  });
+
+  it("still blanks unambiguous placeholders in name fields, with a note", () => {
+    for (const placeholder of ["N/A", "n/a", "-", "(not specified)", "n.a.", "(none)", "Not provided"]) {
+      const raw = { ...validProfile(), name: { first: "Ana", middle: placeholder, last: placeholder } };
+      const { value, notes } = repairProfile(raw, opts);
+      expect(value, placeholder).toHaveProperty("name", { first: "Ana", last: "" });
+      expect(notes, placeholder).toEqual(["name.last was not in the resume; fill it in by hand"]);
+    }
+  });
+
   it("deletes optional fields that hold a placeholder", () => {
     const raw = {
       ...validProfile(),

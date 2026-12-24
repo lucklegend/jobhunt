@@ -47,9 +47,9 @@ npm run import-resume -- --out data/profile.imported.json   # write somewhere el
 npm run import-resume -- --force              # replace a profile you already filled in
 ```
 
-The AI model is the one set by `JOBHUNT_SCORER` and `JOBHUNT_OLLAMA_MODEL`. With `ollama` the resume stays on your machine. With `claude` the resume text is sent to Anthropic and uses tokens. `keyword` has no AI, so the import uses Ollama.
+The AI model is the one set by `JOBHUNT_SCORER` and `JOBHUNT_OLLAMA_MODEL`. With `ollama` the resume stays on your machine, unless `OLLAMA_HOST` points at another computer (the command then says where it is sending the text). With `claude` the resume text is sent to Anthropic and uses tokens. `keyword` has no AI, so the import uses Ollama.
 
-An existing `profile.json` is never overwritten without `--force`, and `--force` keeps the old file as `profile.json.bak`. The command tries up to 3 times and only writes a profile that passes the format check. If it fails, look at `data/profile.import-failed.json` and fix it by hand.
+An existing `profile.json` is never overwritten without `--force`, and `--force` keeps the old file as `profile.json.<yyyymmdd-hhmmss>.bak` (for example `profile.json.20261222-093015.bak`). The command tries up to 3 times and only writes a profile that passes the format check. If it fails, look at `data/profile.import-failed.json` and fix it by hand.
 
 Always read the result before you rely on it. Small models can miss or invent details.
 

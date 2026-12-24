@@ -29,6 +29,17 @@ export function ollamaConfig(opts: Partial<OllamaConfig> = {}, env: NodeJS.Proce
   };
 }
 
+/** True when `host` (a URL as `ollamaConfig` resolves it) points at this machine: localhost, 127.0.0.0/8 or ::1. */
+export function isLoopbackHost(host: string): boolean {
+  let hostname: string;
+  try {
+    hostname = new URL(host).hostname;
+  } catch {
+    return false;
+  }
+  return hostname === "localhost" || hostname === "[::1]" || /^127(\.\d{1,3}){3}$/.test(hostname);
+}
+
 /** Throws a readable error if Ollama isn't running or the model isn't pulled. */
 export async function checkOllama(config: OllamaConfig, hint: string): Promise<void> {
   let res: Response;

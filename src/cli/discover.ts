@@ -8,7 +8,7 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
-import Anthropic from "@anthropic-ai/sdk";
+import { CLAUDE_KEY_MESSAGE, isClaudeCredentialError } from "./claude-errors.js";
 import { prefilter } from "../match/prefilter.js";
 import { loadSetup } from "../profile/load.js";
 import { createScorer } from "../score/factory.js";
@@ -85,8 +85,8 @@ if (!args["no-score"]) {
       console.log(`  [${score.level.padEnd(9)} ${String(score.fit).padStart(3)}] ${job.title} @ ${job.company}`);
     } catch (e) {
       failed++;
-      if (e instanceof Anthropic.AuthenticationError) {
-        console.error("Claude API key missing or invalid. Set ANTHROPIC_API_KEY in .env.");
+      if (isClaudeCredentialError(e)) {
+        console.error(CLAUDE_KEY_MESSAGE);
         process.exit(1);
       }
       console.warn(`  could not score ${job.title} @ ${job.company}: ${(e as Error).message}`);

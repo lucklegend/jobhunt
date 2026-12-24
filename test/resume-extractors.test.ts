@@ -55,6 +55,32 @@ describe("ollamaExtractor", () => {
   });
 });
 
+describe("ollamaExtractor destination", () => {
+  const flag = (host: string) => ollamaExtractor({ host, model: "m", fetchImpl: fakeOllama([]).fetchImpl }).sendsDataOffMachine;
+
+  it.each(["http://127.0.0.1:11434", "http://localhost:11434", "http://127.1.2.3", "http://[::1]:11434"])("keeps %s on this machine", (host) => {
+    expect(flag(host)).toBe(false);
+  });
+
+  it.each(["http://192.168.1.20:11434", "https://ollama.example.com", "http://127.0.0.1.evil.com", "not a url"])("flags %s as leaving this machine", (host) => {
+    expect(flag(host)).toBe(true);
+  });
+
+  it("resolves OLLAMA_HOST the way the client does, with or without scheme and port", async () => {
+    const { fetchImpl } = fakeOllama(["qwen3:8b"]);
+    const local = await createExtractor("ollama", { env: { OLLAMA_HOST: "localhost:11434" }, fetchImpl });
+    expect(local.sendsDataOffMachine).toBe(false);
+    const remote = await createExtractor("ollama", { env: { OLLAMA_HOST: "gpu-box" }, fetchImpl });
+    expect(remote.sendsDataOffMachine).toBe(true);
+    expect(remote.destination).toBe("Ollama at http://gpu-box");
+  });
+
+  it("names the Claude API as the Claude destination", () => {
+    const { createMessage } = fakeClaude([]);
+    expect(claudeExtractor({ createMessage, model: "m" }).destination).toBe("the Claude API");
+  });
+});
+
 describe("claudeExtractor", () => {
   it("asks for structured output without a parse step", async () => {
     const { createMessage, calls } = fakeClaude([{ type: "text", text: "{}" }]);
