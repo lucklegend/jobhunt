@@ -35,6 +35,7 @@ describe("ollamaExtractor", () => {
     const extractor = createExtractor("ollama", { env: { JOBHUNT_OLLAMA_MODEL: "m:1" }, fetchImpl });
     const e = await extractor;
     expect(e.name).toBe("Ollama (m:1)");
+    expect(e.sendsDataOffMachine).toBe(false);
     expect(await e.extract(req)).toBe('{"ok":true}');
 
     const body = chats[0];
@@ -54,11 +55,55 @@ describe("ollamaExtractor", () => {
   });
 });
 
+describe("ollamaExtractor destination", () => {
+  function flag(host: string): boolean {
+    return ollamaExtractor({ host, model: "m", fetchImpl: fakeOllama([]).fetchImpl }).sendsDataOffMachine;
+  }
+
+  it.each([
+    "http://127.0.0.1:11434",
+    "http://localhost:11434",
+    "http://127.1.2.3",
+    "http://[::1]:11434",
+    "http://0.0.0.0:11434",
+    "http://[::]:11434",
+    "http://[::ffff:127.0.0.1]:11434",
+  ])("keeps %s on this machine", (host) => {
+    expect(flag(host)).toBe(false);
+  });
+
+  it.each([
+    "http://192.168.1.20:11434",
+    "https://ollama.example.com",
+    "http://127.0.0.1.evil.com",
+    "http://0.0.0.0.evil.com",
+    "http://[::ffff:192.168.1.20]:11434",
+    "not a url",
+  ])("flags %s as leaving this machine", (host) => {
+    expect(flag(host)).toBe(true);
+  });
+
+  it("resolves OLLAMA_HOST the way the client does, with or without scheme and port", async () => {
+    const { fetchImpl } = fakeOllama(["qwen3:8b"]);
+    const local = await createExtractor("ollama", { env: { OLLAMA_HOST: "localhost:11434" }, fetchImpl });
+    expect(local.sendsDataOffMachine).toBe(false);
+    const remote = await createExtractor("ollama", { env: { OLLAMA_HOST: "gpu-box" }, fetchImpl });
+    expect(remote.sendsDataOffMachine).toBe(true);
+    expect(remote.destination).toBe("Ollama at http://gpu-box");
+  });
+
+  it("names the Claude API as the Claude destination", () => {
+    const { createMessage } = fakeClaude([]);
+    expect(claudeExtractor({ createMessage, model: "m" }).destination).toBe("the Claude API");
+  });
+});
+
 describe("claudeExtractor", () => {
   it("asks for structured output without a parse step", async () => {
     const { createMessage, calls } = fakeClaude([{ type: "text", text: "{}" }]);
     const e = claudeExtractor({ createMessage, model: "claude-test" });
     expect(e.name).toBe("Claude (claude-test)");
+    expect(e.sendsDataOffMachine).toBe(true);
     await e.extract(req);
     expect(calls[0]).toMatchObject({ model: "claude-test", max_tokens: 8000, system: "SYSTEM", messages: req.messages });
     expect(calls[0].output_config?.format?.type).toBe("json_schema");
@@ -71,8 +116,9 @@ describe("claudeExtractor", () => {
 
   it("throws on a refusal, on max_tokens and on a reply with no text", async () => {
     const text = [{ type: "text", text: "{}" }];
-    const run = (content: { type: string; text?: string }[], stop: string) =>
-      claudeExtractor({ createMessage: fakeClaude(content, stop).createMessage, model: "m" }).extract(req);
+    function run(content: { type: string; text?: string }[], stop: string): Promise<string> {
+      return claudeExtractor({ createMessage: fakeClaude(content, stop).createMessage, model: "m" }).extract(req);
+    }
     await expect(run(text, "refusal")).rejects.toThrow("declined");
     await expect(run(text, "max_tokens")).rejects.toThrow("cut off");
     await expect(run([{ type: "thinking" }], "end_turn")).rejects.toThrow("no text");

@@ -3,15 +3,15 @@
  * (local Ollama by default, Claude when JOBHUNT_SCORER=claude).
  *   npm run import-resume                       # data/resume.pdf -> data/profile.json
  *   npm run import-resume -- --out <file>       # write somewhere else, e.g. to compare
- *   npm run import-resume -- --force            # replace a filled-in profile (old one kept as .bak)
+ *   npm run import-resume -- --force            # replace a filled-in profile (old one kept as a timestamped .bak)
  */
-import { readFile, writeFile } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import { parseArgs } from "node:util";
-import Anthropic from "@anthropic-ai/sdk";
+import { CLAUDE_KEY_MESSAGE, isClaudeCredentialError } from "./claude-errors.js";
 import { createExtractor } from "../resume/extractors.js";
 import { profileFromResume } from "../resume/import.js";
-import { classifyExisting, saveProfile } from "../resume/output.js";
+import { classifyExisting, isMissingFile, saveProfile } from "../resume/output.js";
 import { extractPdfText } from "../resume/pdf-text.js";
 
 const dataDir = process.env.JOBHUNT_DATA ?? "data";
@@ -19,10 +19,6 @@ const { values: args } = parseArgs({
   options: { force: { type: "boolean", default: false }, out: { type: "string", default: join(dataDir, "profile.json") } },
 });
 const out = args.out;
-
-function isMissingFile(err: unknown): boolean {
-  return err instanceof Error && "code" in err && err.code === "ENOENT";
-}
 
 async function readIfExists(path: string): Promise<string | undefined> {
   try {
@@ -38,7 +34,7 @@ async function run(): Promise<void> {
   const example: unknown = JSON.parse(await readFile(new URL("../../examples/profile.example.json", import.meta.url), "utf8"));
   const existing = classifyExisting(await readIfExists(out), example);
   if (existing === "filled" && !args.force) {
-    console.error(`${out} is already filled in. Use --force to replace it (the old file is kept as ${out}.bak), or --out <file> to write somewhere else.`);
+    console.error(`${out} is already filled in. Use --force to replace it (the old file is kept as a timestamped ${out}.*.bak), or --out <file> to write somewhere else.`);
     process.exit(1);
   }
 
@@ -54,7 +50,7 @@ async function run(): Promise<void> {
   console.log(`Read ${pdfPath} (${pages} pages, ${text.length} characters).`);
 
   const extractor = await createExtractor(undefined, { log: console.log });
-  if (extractor.name.startsWith("Claude")) console.log("Your resume text will be sent to the Claude API.");
+  if (extractor.sendsDataOffMachine) console.log(`Your resume text will be sent to ${extractor.destination}.`);
   console.log(`Reading your resume with ${extractor.name}; this can take a minute or two...`);
 
   const result = await profileFromResume(
@@ -64,14 +60,23 @@ async function run(): Promise<void> {
 
   if (!result.ok) {
     // A reply that was not JSON is kept as the model wrote it; anything else is the repaired object.
-    const failedPath = join(dirname(out), "profile.import-failed.json");
-    await writeFile(failedPath, typeof result.lastOutput === "string" ? result.lastOutput : `${JSON.stringify(result.lastOutput, null, 2)}\n`);
+    // It holds personal data, so it always goes in the git-ignored data folder, whatever --out is.
+    const failedPath = join(dataDir, "profile.import-failed.json");
     console.error(`Could not build a valid profile after ${result.attempts} attempts:\n${result.errors}`);
-    console.error(`The last reply is in ${failedPath}; fix it by hand if it is close. ${out} was not changed.`);
+    try {
+      await mkdir(dataDir, { recursive: true });
+      await writeFile(failedPath, typeof result.lastOutput === "string" ? result.lastOutput : `${JSON.stringify(result.lastOutput, null, 2)}\n`);
+      console.error(`The last reply is in ${failedPath}; fix it by hand if it is close. ${out} was not changed.`);
+    } catch (err) {
+      console.error(`Could not save the last reply to ${failedPath}: ${err instanceof Error ? err.message : String(err)}. ${out} was not changed.`);
+    }
     process.exit(1);
   }
 
-  const { backupPath } = await saveProfile(out, result.profile, { backup: existing === "filled" });
+  // The model call takes minutes, so look again: a profile filled in meanwhile must not be replaced unbacked.
+  // An empty or untouched-template file is not worth a backup.
+  const backup = classifyExisting(await readIfExists(out), example) === "filled";
+  const { backupPath } = await saveProfile(out, result.profile, { backup, now: new Date() });
   if (backupPath) console.log(`Kept the old file as ${backupPath}.`);
   for (const note of result.notes) console.log(`  note: ${note}`);
   const { profile } = result;
@@ -82,8 +87,8 @@ async function run(): Promise<void> {
 try {
   await run();
 } catch (err) {
-  if (err instanceof Anthropic.AuthenticationError) {
-    console.error("Claude API key missing or invalid. Set ANTHROPIC_API_KEY in .env.");
+  if (isClaudeCredentialError(err)) {
+    console.error(CLAUDE_KEY_MESSAGE);
   } else {
     console.error(err instanceof Error ? err.message : String(err));
   }

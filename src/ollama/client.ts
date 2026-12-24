@@ -29,6 +29,30 @@ export function ollamaConfig(opts: Partial<OllamaConfig> = {}, env: NodeJS.Proce
   };
 }
 
+/**
+ * True when `host` (a URL as `ollamaConfig` resolves it) points at this machine: localhost, 127.0.0.0/8,
+ * ::1, 127.x written as an IPv4-mapped IPv6 address, or the unspecified address 0.0.0.0 / ::.
+ * Ollama's docs tell users to set OLLAMA_HOST=0.0.0.0 so the server listens on every interface, and a
+ * client connecting to the unspecified address reaches this machine (or fails), so it never sends data away.
+ */
+export function isLocalHost(host: string): boolean {
+  let hostname: string;
+  try {
+    hostname = new URL(host).hostname;
+  } catch {
+    return false;
+  }
+  // URL normalises the forms: "127.1" -> "127.0.0.1", "0" -> "0.0.0.0", "[::ffff:127.0.0.1]" -> "[::ffff:7f00:1]".
+  return (
+    hostname === "localhost" ||
+    hostname === "[::1]" ||
+    hostname === "0.0.0.0" ||
+    hostname === "[::]" ||
+    /^127(\.\d{1,3}){3}$/.test(hostname) ||
+    /^\[::ffff:7f[0-9a-f]{2}:[0-9a-f]{1,4}\]$/.test(hostname)
+  );
+}
+
 /** Throws a readable error if Ollama isn't running or the model isn't pulled. */
 export async function checkOllama(config: OllamaConfig, hint: string): Promise<void> {
   let res: Response;
