@@ -2,7 +2,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import type { MessageCreateParamsNonStreaming } from "@anthropic-ai/sdk/resources/messages";
 import { z } from "zod";
-import { checkOllama, isLoopbackHost, ollamaChat, ollamaConfig, type FetchLike, type OllamaConfig } from "../ollama/client.js";
+import { checkOllama, isLocalHost, ollamaChat, ollamaConfig, type FetchLike, type OllamaConfig } from "../ollama/client.js";
 import { DEFAULT_SCORE_MODEL } from "../score/score.js";
 import { ResumeProfileSchema, type ProfileExtractor } from "./types.js";
 
@@ -17,7 +17,7 @@ const ollamaFormat = z.toJSONSchema(ResumeProfileSchema);
 export function ollamaExtractor(config: OllamaConfig): ProfileExtractor {
   return {
     name: `Ollama (${config.model})`,
-    sendsDataOffMachine: !isLoopbackHost(config.host),
+    sendsDataOffMachine: !isLocalHost(config.host),
     destination: `Ollama at ${config.host}`,
     extract(req) {
       return ollamaChat(config, {

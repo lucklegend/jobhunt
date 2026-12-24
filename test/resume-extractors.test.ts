@@ -56,13 +56,30 @@ describe("ollamaExtractor", () => {
 });
 
 describe("ollamaExtractor destination", () => {
-  const flag = (host: string) => ollamaExtractor({ host, model: "m", fetchImpl: fakeOllama([]).fetchImpl }).sendsDataOffMachine;
+  function flag(host: string): boolean {
+    return ollamaExtractor({ host, model: "m", fetchImpl: fakeOllama([]).fetchImpl }).sendsDataOffMachine;
+  }
 
-  it.each(["http://127.0.0.1:11434", "http://localhost:11434", "http://127.1.2.3", "http://[::1]:11434"])("keeps %s on this machine", (host) => {
+  it.each([
+    "http://127.0.0.1:11434",
+    "http://localhost:11434",
+    "http://127.1.2.3",
+    "http://[::1]:11434",
+    "http://0.0.0.0:11434",
+    "http://[::]:11434",
+    "http://[::ffff:127.0.0.1]:11434",
+  ])("keeps %s on this machine", (host) => {
     expect(flag(host)).toBe(false);
   });
 
-  it.each(["http://192.168.1.20:11434", "https://ollama.example.com", "http://127.0.0.1.evil.com", "not a url"])("flags %s as leaving this machine", (host) => {
+  it.each([
+    "http://192.168.1.20:11434",
+    "https://ollama.example.com",
+    "http://127.0.0.1.evil.com",
+    "http://0.0.0.0.evil.com",
+    "http://[::ffff:192.168.1.20]:11434",
+    "not a url",
+  ])("flags %s as leaving this machine", (host) => {
     expect(flag(host)).toBe(true);
   });
 
