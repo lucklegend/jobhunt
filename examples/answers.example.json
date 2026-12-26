@@ -1,8 +1,8 @@
 [
   { "id": "authorized", "patterns": ["authori[sz]ed to work", "legally (allowed|eligible) to work", "right to work"], "answer": "Yes", "options": ["Yes"] },
-  { "id": "sponsorship", "patterns": ["sponsor", "visa"], "answer": "No", "options": ["No"] },
+  { "id": "sponsorship", "patterns": ["sponsor", "(work|employment) visa"], "answer": "No", "options": ["No"] },
   { "id": "notice", "patterns": ["notice period", "when can you start", "start date", "availability", "available to start"], "answer": "Immediately", "options": ["Immediately", "Immediate", "0 days", "Less than 2 weeks"] },
-  { "id": "salary", "patterns": ["salary", "compensation", "expected pay", "pay expectation", "rate"], "answer": "70000" },
+  { "id": "salary", "patterns": ["salary", "compensation", "expected pay", "pay expectation", "(hourly|daily|pay|expected) rate"], "answer": "70000" },
   { "id": "salary_currency", "patterns": ["currency"], "answer": "PHP", "options": ["PHP", "Philippine Peso"] },
   { "id": "years", "patterns": ["years of (professional |relevant )?experience", "how many years"], "answer": "10" },
   { "id": "remote_ok", "patterns": ["comfortable working remote", "work remotely", "remote work"], "answer": "Yes", "options": ["Yes"] },

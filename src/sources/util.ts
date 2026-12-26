@@ -5,10 +5,10 @@ export interface Source {
   fetchJobs(): Promise<Job[]>;
 }
 
-const UA = "jobhunt/0.1 (personal job search tool)";
+export const USER_AGENT = "jobhunt/0.1 (personal job search tool)";
 
 export async function getJson<T = unknown>(url: string): Promise<T> {
-  const res = await fetch(url, { headers: { "User-Agent": UA, Accept: "application/json" } });
+  const res = await fetch(url, { headers: { "User-Agent": USER_AGENT, Accept: "application/json" } });
   if (!res.ok) throw new Error(`${url} returned HTTP ${res.status}`);
   return (await res.json()) as T;
 }

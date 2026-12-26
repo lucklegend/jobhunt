@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Embedded application for Example Developer</title>
+<style>
+  .visually-hidden { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
+  .select-shell { position: relative; width: 24rem; }
+  .select__control { display: flex; border: 1px solid; }
+  .select__value-container { flex: 1; }
+  .select__input { border: 0; outline: 0; width: 100%; }
+  .requiredInput { position: absolute; inset: auto 0 0; opacity: 0; pointer-events: none; }
+  .iti__hide { display: none; }
+</style>
+</head>
+<body>
+<!-- Assumed to hold the same form as the hosted page; not modelled on a live embed page. -->
+<form method="get" action="/embed/job_app" id="application-form" class="application--form">
+  <div class="field-wrapper">
+    <div class="input-wrapper">
+      <label id="first_name-label" for="first_name" class="label">First Name<span aria-hidden="true">*</span></label>
+      <input id="first_name" class="input" aria-label="First Name" aria-invalid="false" aria-errormessage="first_name-error" aria-required="true" type="text" maxlength="255" value="">
+    </div>
+  </div>
+  <div class="field-wrapper">
+    <div class="input-wrapper">
+      <label id="last_name-label" for="last_name" class="label">Last Name<span aria-hidden="true">*</span></label>
+      <input id="last_name" class="input" aria-label="Last Name" aria-invalid="false" aria-errormessage="last_name-error" aria-required="true" type="text" maxlength="255" value="">
+    </div>
+  </div>
+  <div class="field-wrapper">
+    <div class="input-wrapper">
+      <label id="email-label" for="email" class="label">Email<span aria-hidden="true">*</span></label>
+      <input id="email" class="input" aria-label="Email" aria-invalid="false" aria-errormessage="email-error" aria-required="true" type="text" maxlength="255" value="">
+    </div>
+  </div>
+  <fieldset class="phone-input">
+    <legend class="visually-hidden">Phone</legend>
+    <div class="select" data-options='["Philippines +63","United States +1"]'>
+      <label id="country-label" for="country" class="label">Country</label>
+      <div class="select-shell">
+        <div class="select__control">
+          <div class="select__value-container">
+            <div class="select__placeholder" id="react-select-country-placeholder">Select...</div>
+            <div class="select__input-container">
+              <input class="select__input" id="country" type="text" role="combobox" autocomplete="off" aria-autocomplete="list" aria-expanded="false" aria-haspopup="true" aria-invalid="false" aria-labelledby="country-label" aria-required="false" value="">
+            </div>
+          </div>
+          <button type="button" aria-label="Toggle flyout" tabindex="-1">v</button>
+        </div>
+      </div>
+    </div>
+    <div class="input-wrapper">
+      <label id="phone-label" for="phone" class="label">Phone</label>
+      <div class="iti">
+        <button type="button" aria-expanded="false" aria-label="Select country" aria-haspopup="dialog">+</button>
+        <div class="iti__dropdown-content iti__hide" role="dialog" aria-modal="true">
+          <input id="iti-0__search-input" type="search" placeholder="Search" role="combobox" aria-expanded="true" aria-label="Search" autocomplete="off">
+        </div>
+        <input id="phone" class="input" aria-label="Phone" aria-invalid="false" aria-required="false" type="tel" maxlength="255" value="" autocomplete="off">
+      </div>
+    </div>
+  </fieldset>
+  <div class="field-wrapper">
+    <div role="group" aria-labelledby="upload-label-resume" aria-required="true" class="file-upload">
+      <div id="upload-label-resume" class="label">Resume/CV<span class="required">*</span></div>
+      <button type="button">Attach</button>
+      <label class="visually-hidden" for="resume">Attach</label>
+      <input id="resume" class="visually-hidden" type="file" accept=".pdf,.doc,.docx,.txt,.rtf">
+      <button type="button" data-testid="resume-text">Enter manually</button>
+      <label class="visually-hidden" for="resume_text">Enter manually</label>
+      <p id="accepted-filetypes">Accepted file types: pdf, doc, docx, txt, rtf</p>
+    </div>
+  </div>
+  <div class="application--submit">
+    <button type="submit" aria-disabled="false">Submit application</button>
+  </div>
+</form>
+<script>
+  // Stands in for react-select: the menu opens on click or typing, and a pick is shown beside the input, which is cleared.
+  for (const select of document.querySelectorAll(".select")) {
+    const input = select.querySelector(".select__input");
+    const values = select.querySelector(".select__value-container");
+    const options = JSON.parse(select.dataset.options);
+
+    function closeMenu() {
+      select.querySelector("[role=listbox]")?.remove();
+      input.setAttribute("aria-expanded", "false");
+    }
+
+    function openMenu() {
+      closeMenu();
+      const menu = document.createElement("div");
+      menu.setAttribute("role", "listbox");
+      const typed = input.value.toLowerCase();
+      options.filter((label) => label.toLowerCase().includes(typed)).forEach((label, i) => {
+        const option = document.createElement("div");
+        option.setAttribute("role", "option");
+        option.id = `react-select-${input.id}-option-${i}`;
+        option.textContent = label;
+        option.addEventListener("click", () => pick(label));
+        menu.append(option);
+      });
+      select.querySelector(".select-shell").append(menu);
+      input.setAttribute("aria-expanded", "true");
+    }
+
+    function pick(label) {
+      const multi = "multi" in select.dataset;
+      if (!multi) values.querySelector(".select__single-value")?.remove();
+      values.querySelector(".select__placeholder")?.remove();
+      const value = document.createElement("div");
+      value.className = multi ? "select__multi-value" : "select__single-value";
+      value.textContent = label;
+      values.prepend(value);
+      select.querySelector(".requiredInput")?.remove();
+      input.value = "";
+      closeMenu();
+    }
+
+    input.addEventListener("click", openMenu);
+    input.addEventListener("input", openMenu);
+    input.addEventListener("blur", () => setTimeout(closeMenu, 100));
+  }
+
+  document.getElementById("application-form").addEventListener("submit", (event) => {
+    event.preventDefault();
+    location.assign(`/embed/job_app/confirmation${location.search}`);
+  });
+</script>
+</body>
+</html>
