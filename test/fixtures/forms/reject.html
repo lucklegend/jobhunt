@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Test Role</title></head>
+<body>
+<div role="alert">Cookies are required to use this site.</div>
+<form novalidate>
+  <label>Email<input name="email" type="email"></label>
+  <label for="phone">Phone</label><input id="phone" name="phone" type="tel">
+  <p id="phone-error" class="error" hidden></p>
+  <button type="submit">Submit application</button>
+</form>
+<script>
+  document.querySelector("form").addEventListener("submit", (event) => {
+    event.preventDefault();
+    const error = document.getElementById("phone-error");
+    error.textContent = "Phone is required";
+    error.hidden = false;
+    document.getElementById("phone").setAttribute("aria-invalid", "true");
+  });
+</script>
+</body>
+</html>

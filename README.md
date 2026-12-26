@@ -1,6 +1,6 @@
 # jobhunt
 
-Finds developer jobs that match your profile, tailors each application with Claude, and applies automatically, up to a daily cap.
+Finds developer jobs that match your profile, tailors each application with Claude (a later step, not built yet), and applies automatically, up to a daily cap.
 
 ## Status
 
@@ -8,7 +8,7 @@ Finds developer jobs that match your profile, tailors each application with Clau
 |---|---|---|
 | 1 | Profile, answer bank and matching rules | Done |
 | 2 | Find and score jobs (job boards + company career sites, Claude scoring) | Done |
-| 3 | Auto-apply engine (Playwright; Greenhouse, Lever, Ashby, Workable, remote and PH boards). LinkedIn and Indeed go to a one-click approval queue because their terms ban bots. | Next |
+| 3 | Auto-apply engine (Playwright; Greenhouse, Lever, Ashby, Workable, remote and PH boards). LinkedIn and Indeed go to a one-click approval queue because their terms ban bots. | First slice: Greenhouse, Lever, Ashby (dry run by default) |
 | 4 | Tracking dashboard | Planned |
 
 ## Setup
@@ -67,7 +67,7 @@ Jobs are saved in `data/jobhunt.db` (SQLite), so each job is fetched and scored 
 
 - Remote job boards with public APIs: Remotive, RemoteOK, Himalayas, Jobicy, Arbeitnow.
 - Company career sites on Greenhouse, Lever and Ashby. List the companies in `data/companies.json` by their board name (the part after `boards.greenhouse.io/`, `jobs.lever.co/` or `jobs.ashbyhq.com/`). A wrong name just shows a warning.
-- JobStreet, Kalibrr, OnlineJobs.ph, LinkedIn and Indeed have no public API; they come with the browser automation in step 3.
+- JobStreet, Kalibrr, OnlineJobs.ph, LinkedIn and Indeed have no public API; they come with a later part of step 3.
 
 **Scoring**
 
@@ -86,6 +86,41 @@ Each job that passes the filter below is rated `qualified`, `partial` or `not_fi
 1. **Title** matches one of `targetTitles` (spelling variants like Front-End / Frontend / Front End count as the same) and has none of `excludeTitleWords`.
 2. **Location** is remote (and not restricted to another country), or on-site/hybrid in one of your areas.
 3. **Salary**, when listed, reaches your monthly minimum after converting currency and period.
+
+## Applying
+
+```bash
+npm run apply                            # dry run: fill up to 10 forms, submit nothing
+npm run apply -- --limit 3               # dry run of at most 3 jobs
+npm run apply -- --job "<key>" --headed  # one job, with the browser window visible
+npm run apply -- --submit                # send applications for real
+```
+
+`apply` takes the jobs marked `to_apply` that were collected from Greenhouse, Lever and Ashby, best fit first. Forms are filled from `profile.json` and `answers.json`, with your resume attached. It never guesses: a required question with no stored answer stops that job. `--limit` counts the jobs attempted, and `<key>` is the `jobKey` found in a job's record, such as `acme|web developer` (keep the quotes).
+
+**Dry run (the default).** Forms are filled and screenshotted, but nothing is submitted. Any request carrying your email, phone number or full name is blocked, and once the first field is filled the page can no longer post anything, file uploads included. A job that filled cleanly stays `to_apply`, and later dry runs skip it unless you name it with `--job`. A job with a problem is moved to `needs_review`, the same as in a real run.
+
+In a dry run the browser reaches the internet through a small proxy inside `jobhunt`, which is shut off before the page closes so nothing slips out at the end. That proxy connects directly, so dry runs don't work on a network that requires its own proxy.
+
+A dry run is not completely silent. It types your city, province and country into Lever's own location search, because Lever only accepts a place picked from its list, so that text does reach Lever. Search boxes on the other sites that look things up as you type can do the same with the answer typed into them.
+
+**`--submit`** sends applications for real, up to `dailyCap` in `rules.json` per day (in your profile's time zone). Only real submissions count toward the cap; dry runs and jobs that were never submitted don't. Do a dry run of one job on each site and check the screenshot before your first `--submit`.
+
+**What you get.** Files go to `data/applications/<date>/`, named after the attempt, site, company and title:
+
+- `.json`: the record, with the form address, the outcome and reason, and each field with its value and where it came from (your profile, an `answers.json` entry, blank or missing)
+- `.png`: a screenshot of the filled form, taken before any submit
+- `.confirm.png`: the confirmation page, for a submitted application
+
+These files hold your personal details. A job that stops early may have no screenshot or no files at all; the console line still gives the reason.
+
+**`needs_review`** means the tool stopped and left the job to you: a required question had no stored answer, the site showed a CAPTCHA or a login wall, the form rejected the application, or something unexpected happened. Apply by hand from the job's URL, then add an `answers.json` entry so the same question fills next time. If the reason says a submission may have gone through, check your email before applying again. Closed jobs are marked `skipped`. A job that hits a browser or page error is tried again on a later run, and marked `failed` the second time.
+
+> **Check your patterns.** `answers.json` patterns are regular expressions with no anchors, so they match anywhere in a question: `rate` also matches "corporate". Use specific phrases and `\b` word boundaries (written with two backslashes in JSON, as in `"\\brate\\b"`). If you copied an older example file, change its `"rate"` pattern to `"(hourly|daily|pay|expected) rate"`.
+
+**Pacing.** Jobs run one at a time, with a random wait between forms: 45-120 seconds with `--submit`, 10-30 seconds in a dry run. A CAPTCHA, or 3 errors or unexpected pages in a row, stops that site for the rest of the run. Press Ctrl-C once to stop after the current job, twice to quit at once.
+
+**Browser.** The default is the installed Microsoft Edge on Windows and Chromium elsewhere. Set `JOBHUNT_BROWSER` in `.env` to `msedge`, `chrome` or `chromium`. For `chromium`, download it once with `npx playwright-core install chromium`.
 
 ## Development
 

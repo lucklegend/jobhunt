@@ -1,0 +1,179 @@
+<!doctype html>
+<!-- Follows the structure of a live Ashby application page (December 2026) with made-up text.
+     As on the real page there is no <form>, "*" is drawn by CSS, and everything is rendered by a script.
+     Phone and Location were not on that page; their markup follows Ashby's public script. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Test Engineer @ Acme Test Co</title>
+    <style>
+      ._required::after { content: "*"; }
+      ._hiddenFile { border: 0; clip-path: inset(50%); height: 1px; margin: 0 -1px -1px 0; overflow: hidden; padding: 0; position: absolute; width: 1px; }
+      ._yesnoInput { display: none; }
+      .ashby-application-form-input-radio-group-option-radio { opacity: 0; }
+    </style>
+  </head>
+  <body>
+    <noscript>You need to enable JavaScript to run this app.</noscript>
+    <div id="root"></div>
+
+    <template id="app">
+      <h1 class="ashby-job-posting-heading">Test Engineer</h1>
+      <nav role="tablist">
+        <a id="job-overview" role="tab" tabindex="-1" aria-selected="false" href="#overview">Overview</a>
+        <a id="job-application-form" role="tab" tabindex="0" aria-selected="true" href="#form">Application</a>
+      </nav>
+      <div id="form" role="tabpanel" tabindex="0" aria-labelledby="job-application-form">
+        <div class="ashby-application-form-autofill-pane">
+          <div role="presentation" class="ashby-application-form-autofill-input-root">
+            <input type="file" tabindex="-1" accept="application/pdf,.pdf" class="_hiddenFile" />
+            <h3 class="ashby-application-form-autofill-input-title">Autofill from resume</h3>
+            <p>Upload your resume here to autofill key application fields.</p>
+            <button>Upload file</button>
+          </div>
+        </div>
+        <div>
+          <div class="ashby-application-form-container">
+            <div class="ashby-application-form-section-container">
+              <h2 class="ashby-application-form-section-header-title">Basics</h2>
+              <div class="ashby-application-form-field-entry" data-field-path="_systemfield_name">
+                <label class="_required ashby-application-form-question-title" for="_systemfield_name">Name</label>
+                <div><input type="text" id="_systemfield_name" name="_systemfield_name" placeholder="Type here..." required /></div>
+              </div>
+              <div class="ashby-application-form-field-entry" data-field-path="_systemfield_email">
+                <label class="_required ashby-application-form-question-title" for="_systemfield_email">Email</label>
+                <div><input type="email" id="_systemfield_email" name="_systemfield_email" placeholder="hello@example.com..." required /></div>
+              </div>
+              <div class="ashby-application-form-field-entry" data-field-path="_systemfield_resume">
+                <label class="_required ashby-application-form-question-title" for="_systemfield_resume">Resume</label>
+                <div role="presentation" class="ashby-application-form-input-file">
+                  <input type="file" tabindex="-1" id="_systemfield_resume" accept="application/pdf,.pdf" class="_hiddenFile" required />
+                  <button><span>Upload File</span></button>
+                  <p>or drag and drop here</p>
+                </div>
+              </div>
+              <div class="ashby-application-form-field-entry" data-field-path="00000000-0000-4000-8000-000000000001">
+                <label class="ashby-application-form-question-title" for="00000000-0000-4000-8000-000000000001">Phone</label>
+                <div><input type="tel" id="00000000-0000-4000-8000-000000000001" name="00000000-0000-4000-8000-000000000001" placeholder="1-415-555-1234..." /></div>
+              </div>
+              <div class="ashby-application-form-field-entry" data-field-path="_systemfield_location">
+                <label class="ashby-application-form-question-title" id="location-label">Location</label>
+                <div>
+                  <input class="ashby-application-form-input-autocomplete" role="combobox" aria-autocomplete="list" aria-haspopup="listbox"
+                    aria-expanded="false" aria-controls="location-list" aria-labelledby="location-label" placeholder="Start typing..." />
+                  <div id="location-list" role="listbox" hidden>
+                    <div role="option">Exampleville, Sample Province, Testland</div>
+                    <div role="option">Otherton, Sample Province, Testland</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="ashby-application-form-section-container">
+              <h2 class="ashby-application-form-section-header-title">Questions</h2>
+              <div class="ashby-application-form-field-entry" data-field-path="00000000-0000-4000-8000-000000000002">
+                <label class="_required ashby-application-form-question-title" for="00000000-0000-4000-8000-000000000002">Do you like testing?</label>
+                <div role="group" class="ashby-application-form-input-yesno">
+                  <button type="button" class="ashby-application-form-input-yesno-option" aria-pressed="false" data-option="yes">Yes</button>
+                  <button type="button" class="ashby-application-form-input-yesno-option" aria-pressed="false" data-option="no">No</button>
+                  <input type="checkbox" class="_yesnoInput" tabindex="-1" name="00000000-0000-4000-8000-000000000002" />
+                </div>
+              </div>
+              <div class="ashby-application-form-field-entry" data-field-path="00000000-0000-4000-8000-000000000003">
+                <label class="ashby-application-form-question-title" for="00000000-0000-4000-8000-000000000003">Why this role?</label>
+                <textarea id="00000000-0000-4000-8000-000000000003" name="00000000-0000-4000-8000-000000000003" placeholder="Type here..." rows="4"></textarea>
+              </div>
+              <div data-field-path="00000000-0000-4000-8000-000000000004">
+                <fieldset class="ashby-application-form-input-radio-group">
+                  <label class="ashby-application-form-question-title" for="00000000-0000-4000-8000-000000000004">Where did you hear about us?</label>
+                  <div class="ashby-application-form-input-radio-group-option">
+                    <span><input type="radio" id="q4-labeled-radio-0" name="form_00000000-0000-4000-8000-000000000004" class="ashby-application-form-input-radio-group-option-radio" /></span>
+                    <label for="q4-labeled-radio-0">Job board</label>
+                  </div>
+                  <div class="ashby-application-form-input-radio-group-option">
+                    <span><input type="radio" id="q4-labeled-radio-1" name="form_00000000-0000-4000-8000-000000000004" class="ashby-application-form-input-radio-group-option-radio" /></span>
+                    <label for="q4-labeled-radio-1">A friend</label>
+                  </div>
+                </fieldset>
+              </div>
+            </div>
+          </div>
+          <button class="ashby-application-form-submit-button"><span>Submit Application</span></button>
+        </div>
+      </div>
+    </template>
+
+    <script>
+      const root = document.getElementById("root");
+
+      function showFailure(text) {
+        root.querySelector(".ashby-application-form-failure-container")?.remove();
+        const failure = document.createElement("div");
+        failure.className = "ashby-application-form-failure-container";
+        failure.innerHTML = '<div role="alert"><h2>We couldn\'t submit your application</h2><p></p></div>';
+        failure.querySelector("p").textContent = text;
+        root.querySelector("#form").prepend(failure);
+      }
+
+      function connectYesNo(group) {
+        const [yes, no] = group.querySelectorAll("button");
+        const box = group.querySelector("input");
+        // Three states: the hidden checkbox looks the same for "No" and for no answer.
+        function show(value) {
+          yes.setAttribute("aria-pressed", String(value === true));
+          no.setAttribute("aria-pressed", String(value === false));
+          box.checked = value === true;
+        }
+        yes.addEventListener("click", () => show(yes.getAttribute("aria-pressed") === "true" ? undefined : true));
+        no.addEventListener("click", () => show(no.getAttribute("aria-pressed") === "true" ? undefined : false));
+        box.addEventListener("change", () => show(box.checked));
+      }
+
+      function connectLocation(input) {
+        const list = document.getElementById("location-list");
+        function open(isOpen) {
+          list.hidden = !isOpen;
+          input.setAttribute("aria-expanded", String(isOpen));
+        }
+        input.addEventListener("input", () => open(input.value !== ""));
+        list.addEventListener("click", (event) => {
+          input.value = event.target.textContent;
+          open(false);
+        });
+      }
+
+      async function submit() {
+        const unanswered = [...root.querySelectorAll(".ashby-application-form-field-entry")].filter((entry) => {
+          if (!entry.querySelector("._required")) return false;
+          const options = [...entry.querySelectorAll("[data-option]")];
+          if (options.length) return options.every((o) => o.getAttribute("aria-pressed") === "false");
+          return entry.querySelector("input").value === "";
+        });
+        if (unanswered.length) {
+          const names = unanswered.map((entry) => entry.querySelector("label").textContent);
+          return showFailure(`Missing entry for required field: ${names.join(", ")}`);
+        }
+        const answers = Object.fromEntries(
+          [...root.querySelectorAll("[data-field-path]")].map((entry) => {
+            const control = entry.querySelector("[aria-pressed=true], input:checked, input:not([type=radio], [type=checkbox]), textarea");
+            return [entry.dataset.fieldPath, control?.dataset.option ?? control?.value ?? ""];
+          }),
+        );
+        const reply = await fetch("/submit", { method: "POST", body: JSON.stringify(answers) });
+        const page = new DOMParser().parseFromString(await reply.text(), "text/html");
+        // The URL stays the same: only the form is swapped for the success panel.
+        root.querySelector("#form").replaceChildren(...page.querySelector("#form").childNodes);
+      }
+
+      setTimeout(() => {
+        root.append(document.getElementById("app").content.cloneNode(true));
+        root.querySelectorAll(".ashby-application-form-input-yesno").forEach(connectYesNo);
+        connectLocation(root.querySelector("[role=combobox]"));
+        root.querySelector(".ashby-application-form-submit-button").addEventListener("click", submit);
+        root.querySelector("#_systemfield_resume").addEventListener("change", async (event) => {
+          await fetch("/upload", { method: "POST", body: event.target.files[0] });
+          root.querySelector("#_systemfield_name").value = "Autofilled From Resume";
+        });
+      }, 300);
+    </script>
+  </body>
+</html>
