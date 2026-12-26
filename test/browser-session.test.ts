@@ -1,6 +1,9 @@
+import { execFile } from "node:child_process";
+import { createHash } from "node:crypto";
 import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { promisify } from "node:util";
 import type { Browser, Page } from "playwright-core";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createLeverAdapter } from "../src/apply/ats/lever.js";
@@ -79,6 +82,7 @@ const PAGES: Record<string, FixtureRoute> = {
 
 describe.skipIf(process.env.JOBHUNT_SKIP_BROWSER_TESTS === "1")("form session", { timeout: 30_000 }, () => {
   let browser: Browser;
+  let closeBrowser: (() => Promise<void>) | undefined;
   let server: FixtureServer;
   let dir: string;
   let resume: string;
@@ -104,11 +108,11 @@ describe.skipIf(process.env.JOBHUNT_SKIP_BROWSER_TESTS === "1")("form session", 
     dir = await mkdtemp(join(tmpdir(), "jobhunt-session-"));
     resume = join(dir, "resume.pdf");
     await writeFile(resume, "%PDF-1.4 synthetic");
-    browser = await launchBrowser({ channel: browserChannel(process.env, process.platform), headless: true });
+    ({ browser, close: closeBrowser } = await launchBrowser({ channel: browserChannel(process.env, process.platform), headless: true }));
   }, 60_000);
 
   afterAll(async () => {
-    await browser?.close();
+    await closeBrowser?.();
     await server?.close();
     await rm(dir, { recursive: true, force: true });
   });
@@ -625,6 +629,115 @@ describe.skipIf(process.env.JOBHUNT_SKIP_BROWSER_TESTS === "1")("form session", 
       expect(server.requests.filter((r) => r.url.startsWith("/collect"))).toEqual([]);
     }, 40_000);
 
+    it("does not tell a page that it is leaving when run the way the CLI runs", async () => {
+      const site = await startFixtureServer({
+        "/": { body: `<!doctype html><input><script>addEventListener("pagehide", () => navigator.sendBeacon("/collect", document.querySelector("input").value))</script>` },
+        "/collect": { body: "" },
+      });
+      try {
+        // Without a token to look for and without stopSending, so only the scripts in the page can hold the beacon back.
+        await promisify(execFile)(process.execPath, ["--import", "tsx", "test/helpers/leaving-page.ts", site.origin, "typed"]);
+        expect(site.requests.filter((r) => r.url === "/").length).toBe(2);
+        expect(site.requests.filter((r) => r.url === "/collect")).toEqual([]);
+      } finally {
+        await site.close();
+      }
+    }, 30_000);
+
+    it.each([
+      ["the email", EMAIL, false],
+      ["any answer once sending is stopped", "salary=70000", true],
+    ])("stops a popup that sends %s and closes", async (_, body, stopped) => {
+      const { guard, page } = await guardedPage();
+      if (stopped) guard.stopSending();
+      await page.evaluate(async (text) => {
+        const popup = window.open("/thanks");
+        await new Promise((done) => setTimeout(done, 500));
+        popup?.navigator.sendBeacon("/collect", text);
+        popup?.close();
+      }, body);
+      await new Promise((done) => setTimeout(done, 700));
+      expect(guard.blocked()).toContain(`${server.origin}/collect`);
+      expect(server.requests.filter((r) => r.url === "/collect")).toEqual([]);
+    });
+
+    it.each([
+      ["a cookie", () => { document.cookie = "draft=salary:70000"; return fetch("/collect"); }],
+      ["a header", () => fetch("/collect", { headers: { "x-draft": "70000" } })],
+      ["a request body", () => fetch("/collect", { method: "POST", body: "fn=HASH" })],
+    ])("stops a short answer in %s", async (_, send) => {
+      const { guard, page } = await guardedPage();
+      guard.protect("70000");
+      const script = `(${String(send)})().then(() => "sent", () => "stopped")`;
+      expect(await page.evaluate(script.replace("HASH", createHash("sha256").update("70000").digest("hex")))).toBe("stopped");
+      expect(server.requests).toEqual([]);
+    });
+
+    it("does not mistake what the browser sends by itself, or a consent cookie, for a short answer", async () => {
+      const { guard, page } = await guardedPage();
+      for (const value of ["en", "US", "Windows", "Yes"]) guard.protect(value);
+      await page.evaluate(() => {
+        document.cookie = "consent=yes";
+        return fetch("/collect");
+      });
+      expect(guard.blocked()).toEqual([]);
+      expect(server.requests).toHaveLength(1);
+    });
+
+    const rulesFor = (url: string) => `<script type="speculationrules">{"prefetch":[{"source":"list","urls":["${url}"],"eagerness":"immediate"}]}</script>`;
+    const ahead = `/collect?e=${encodeURIComponent(EMAIL)}`;
+    it.each([
+      ["rules in an open declarative shadow root", { body: `<!doctype html><div><template shadowrootmode="open">${rulesFor(ahead)}</template></div>` }],
+      ["rules in a closed declarative shadow root", { body: `<!doctype html><div><template shadowrootmode="closed">${rulesFor(ahead)}</template></div>` }],
+      ["a prerender link", { body: `<!doctype html><link rel="prerender" href="${ahead}"><p>x` }],
+      ["a prefetch link", { body: `<!doctype html><link rel="prefetch" href="${ahead}"><p>x` }],
+      ["rules named in a header", { body: `<!doctype html><a href="${ahead}">Continue</a>`, headers: { "Speculation-Rules": '"/rules"' } }],
+    ])("does not load ahead what a page asks for with %s", async (_, page) => {
+      const site = await startFixtureServer({
+        "/": page,
+        "/rules": { type: "application/speculationrules+json", body: '{"prefetch":[{"where":{"href_matches":"/*"},"eagerness":"immediate"}]}' },
+        "/collect": { body: "" },
+      });
+      const { context, guard } = await openGuardedContext(browser, TOKENS);
+      try {
+        await (await context.newPage()).goto(site.origin);
+        await new Promise((done) => setTimeout(done, 1500));
+      } finally {
+        await guard.close();
+        await site.close();
+      }
+      expect(site.requests.map((r) => r.url)).toContain("/");
+      expect(site.requests.filter((r) => r.url.startsWith("/collect"))).toEqual([]);
+    });
+
+    const hex = (algorithm: string, text: string) => createHash(algorithm).update(text).digest("hex");
+    it.each([
+      ["a short answer", "70,000", "/px?field=salary&v=70000"],
+      ["a short answer inside JSON", "70000", `/px?d=${encodeURIComponent('{"salary":"70000"}')}`],
+      ["a short answer inside base64", "70000", `/px?d=${Buffer.from('{"salary":"70000"}').toString("base64")}`],
+      ["a hashed first name", "Jane", `/px?fn=${hex("sha256", "jane")}`],
+      ["a first name", "Zoë", "/px?name=Zo%C3%AB"],
+      ["a long answer", "linkedin.com/in/someone", "/px?u=https%3A%2F%2Flinkedin.com%2Fin%2Fsomeone"],
+      ["the email as SHA-256", "", `/px?em=${hex("sha256", EMAIL)}`],
+      ["the email as MD5", "", `/px/${hex("md5", EMAIL).toUpperCase()}`],
+      ["the phone number as SHA-256", "", `/px?ph=${hex("sha256", `+${PHONE.replace(/\D/g, "")}`)}`],
+    ])("stops %s in a GET request", async (_, value, url) => {
+      const { guard, page } = await guardedPage();
+      guard.protect(value);
+      await page.evaluate((address) => fetch(address).catch(() => undefined), url);
+      expect(guard.blocked()).toEqual([server.origin + url]);
+      expect(server.requests).toEqual([]);
+    });
+
+    it("does not mistake other values for a short answer", async () => {
+      const { guard, page } = await guardedPage();
+      for (const value of ["70000", "Zoe", "5", ""]) guard.protect(value);
+      const urls = ["/px?t=1735170000000", "/px?page=5", "/px?name=zoetrope", "/px/zoe.js?v=170000"];
+      await page.evaluate((all) => Promise.all(all.map((url) => fetch(url))), urls);
+      expect(guard.blocked()).toEqual([]);
+      expect(server.requests).toHaveLength(urls.length);
+    });
+
     it("leaves the page's other listeners alone", async () => {
       const { page } = await guardedPage();
       const heard = await page.evaluate(() => {
@@ -664,6 +777,18 @@ describe.skipIf(process.env.JOBHUNT_SKIP_BROWSER_TESTS === "1")("form session", 
       expect(await session.submit()).toEqual({ kind: "rejected", errors: ["invalid: Phone", "Phone is required"] });
     });
 
+    it.each([
+      ["names a required field", "<div role=alert><h2>We couldn't submit your application</h2><p>Missing entry for required field: Phone</p></div>", /required field: Phone/],
+      ["describes a field", "<p role=alert id=why>Enter a real address</p>", /^Enter a real address$/],
+    ])("counts a message that %s as a rejection", async (_, html, expected) => {
+      const { session, page } = await openSession("silent", { confirmTimeoutMs: 1200 });
+      await page.evaluate((message) => {
+        document.querySelector("input")?.setAttribute("aria-describedby", "why");
+        document.querySelector("form")?.addEventListener("submit", () => document.body.insertAdjacentHTML("beforeend", message));
+      }, html);
+      expect(await session.submit()).toMatchObject({ kind: "rejected", errors: expect.arrayContaining([expect.stringMatching(expected)]) });
+    });
+
     it("reports a field the browser itself refuses to send", async () => {
       const { session } = await openSession("native");
       expect(await session.submit()).toEqual({ kind: "rejected", errors: ["invalid: Email"] });
@@ -672,6 +797,8 @@ describe.skipIf(process.env.JOBHUNT_SKIP_BROWSER_TESTS === "1")("form session", 
 
     it.each([
       ["a lost reply", `document.body.insertAdjacentHTML("beforeend", "<p role=alert>Failed to submit, please try again</p>")`],
+      ["a server error that says invalid", `document.body.insertAdjacentHTML("beforeend", "<p role=alert>Invalid server response. Please try again.</p>")`],
+      ["a server error that says must", `document.body.insertAdjacentHTML("beforeend", "<p class=error>Something went wrong. You must reload the page.</p>")`],
       ["a challenge once the form is gone", `document.body.innerHTML = '<iframe src="/recaptcha/api2/bframe" width="300" height="300"></iframe>'`],
       ["an error on another site", `location.href = "http://localhost:" + location.port + "/elsewhere-error"`],
     ])("does not claim the application was not sent after %s", async (_, script) => {

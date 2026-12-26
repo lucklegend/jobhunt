@@ -97,7 +97,7 @@ describe("apply CLI", () => {
 
   function runCli(args: string[], origin = server.origin, extra: Record<string, string> = {}): Promise<Run> {
     const clean = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith("JOBHUNT_") || k === "JOBHUNT_BROWSER"));
-    const env = { ...clean, JOBHUNT_DATA: dir, JOBHUNT_DB: join(dir, "jobhunt.db"), JOBHUNT_ATS_ORIGIN: origin, ...extra };
+    const env = { ...clean, JOBHUNT_DATA: dir, JOBHUNT_DB: join(dir, "jobhunt.db"), JOBHUNT_ATS_ORIGIN: origin, TEMP: dir, TMP: dir, TMPDIR: dir, ...extra };
     return new Promise((resolve) => {
       const spawned = spawn(process.execPath, ["--import", "tsx", "--import", signalOnMessage, cli, ...args], {
         cwd: repo,
@@ -192,6 +192,13 @@ describe("apply CLI", () => {
       expect(existsSync(join(dir, "jobhunt.db"))).toBe(false);
     }, 60_000);
 
+    it.each(["--help", "-h"])("explains its options with %s, even without a profile", async (flag) => {
+      await rm(join(dir, "profile.json"));
+      const run = await runCli([flag]);
+      expect(run).toMatchObject({ code: 0 });
+      for (const option of ["--limit", "--job", "--headed", "--submit"]) expect(run.stdout).toContain(option);
+    });
+
     it("says so when the resume is missing", async () => {
       await rm(join(dir, "resume.pdf"));
       const run = await runCli([]);
@@ -263,13 +270,36 @@ describe("apply CLI", () => {
       withStore((store) => {
         const log = store.applications();
         const id = log.start({ jobKey: dedupeKey(ashbyJob), ats: "ashby", mode: "submit", localDay: today(), now: new Date() });
-        log.markSubmitting(id);
+        log.markSubmitting(id, 100);
         log.finish(id, { outcome: "submitted", now: new Date(), jobStatus: "applied" });
       });
       const run = await runCli(["--submit"]);
       expect(run.code).toBe(0);
       expect(run.stdout).toContain("Daily cap reached");
+      expect(run.stdout).not.toContain("Submitting for real");
       expect(server.requests).toEqual([]);
+    }, 60_000);
+
+    it("sends only the job named by --job, though another fits better", async () => {
+      seedJobs();
+      const run = await runCli(["--submit", "--job", dedupeKey(ashbyJob), "--delay-ms", "0"]);
+      expect(run.code).toBe(0);
+      expect(run.stdout).toContain("Attempted 1 jobs: 1 submitted.");
+      expect(posts().filter((url) => url === "/submit")).toHaveLength(1);
+      expect(posts()).not.toContain(leverForm);
+      expect(counts()).toEqual({ applied: 1, to_apply: 2 });
+    }, 60_000);
+
+    it("sends nothing with --submit when required questions have no stored answer", async () => {
+      seedJobs();
+      await writeFile(join(dir, "answers.json"), "[]");
+      const run = await runCli(["--submit", "--delay-ms", "0"]);
+      expect(run.code).toBe(0);
+      expect(run.stdout).toContain("Attempted 3 jobs: 3 needs_review.");
+      expect(run.stdout).toContain("required questions with no stored answer");
+      expect(posts()).toEqual([]);
+      expect(counts()).toEqual({ needs_review: 3 });
+      expect(sentToday()).toBe(0);
     }, 60_000);
 
     it("finishes the current job after one Ctrl-C, then stops", async () => {

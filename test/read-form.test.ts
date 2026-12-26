@@ -43,16 +43,17 @@ describe("browserChannel", () => {
 
 describe.skipIf(process.env.JOBHUNT_SKIP_BROWSER_TESTS === "1")("readForm", () => {
   let browser: Browser | undefined;
+  let closeBrowser: (() => Promise<void>) | undefined;
   let server: FixtureServer;
   let page: Page;
 
   beforeAll(async () => {
     server = await startFixtureServer({ "/form": { body: await readFile(generic, "utf8") } });
-    browser = await launchBrowser({ channel: browserChannel(process.env, process.platform), headless: true });
+    ({ browser, close: closeBrowser } = await launchBrowser({ channel: browserChannel(process.env, process.platform), headless: true }));
   }, 60_000);
 
   afterAll(async () => {
-    await browser?.close();
+    await closeBrowser?.();
     await server.close();
   });
 
@@ -116,18 +117,30 @@ describe.skipIf(process.env.JOBHUNT_SKIP_BROWSER_TESTS === "1")("readForm", () =
     ]);
   });
 
+  it("tells unlabelled boxes apart by the text above them, and uses the placeholder under a heading", async () => {
+    await page.setContent(`<form><h2>Apply now</h2><div><input placeholder="Your email"></div>
+      <div><div>Years of PHP experience? *</div><div><input placeholder="Type your response"></div></div>
+      <div><div>What is your notice period?</div><div><input placeholder="Type your response"></div></div></form>`);
+    const fields = await readForm(page);
+    expect(fields.map((f) => [f.label, f.required])).toEqual([
+      ["Your email", false],
+      ["Years of PHP experience?", true],
+      ["What is your notice period?", false],
+    ]);
+  });
+
   it("works when run by tsx, whose compiler rewrites the in-page function", () => {
     // Vitest compiles differently, so only a real tsx process shows whether the reader survives it.
     const script = `
       import { browserChannel, launchBrowser } from ${JSON.stringify(new URL("../src/apply/browser/launch.ts", import.meta.url).href)};
       import { readForm } from ${JSON.stringify(new URL("../src/apply/browser/read-form.ts", import.meta.url).href)};
-      const browser = await launchBrowser({ channel: browserChannel(process.env, process.platform), headless: true });
+      const { browser, close } = await launchBrowser({ channel: browserChannel(process.env, process.platform), headless: true });
       try {
         const page = await browser.newPage();
         await page.goto(${JSON.stringify(generic.href)});
         console.log(JSON.stringify(await readForm(page)));
       } finally {
-        await browser.close();
+        await close();
       }`;
     const run = spawnSync(process.execPath, ["--import", "tsx", "--input-type=module", "-e", script], { encoding: "utf8", timeout: 50_000 });
     expect(run.status, run.stderr).toBe(0);

@@ -135,7 +135,7 @@ describe("ApplicationLog", () => {
       const log = store.applications();
       const id = start(log);
       expect(log.history(jobKey)[0].outcome).toBe("started");
-      log.markSubmitting(id);
+      log.markSubmitting(id, 100);
       expect(log.history(jobKey)[0].outcome).toBe("submitting");
       expect(store.counts()).toEqual({ new: 1 });
 
@@ -166,7 +166,7 @@ describe("ApplicationLog", () => {
       store.addJobs([job()]);
       const log = store.applications();
       const id = start(log);
-      log.markSubmitting(id);
+      log.markSubmitting(id, 100);
       withDb((db) => db.exec("CREATE TRIGGER locked BEFORE UPDATE ON jobs BEGIN SELECT RAISE(ABORT, 'jobs locked'); END"));
       expect(() => log.finish(id, { outcome: "submitted", now, jobStatus: "applied" })).toThrow(/jobs locked/);
       expect(log.history(jobKey)[0]).toMatchObject({ outcome: "submitting", finishedAt: undefined });
@@ -182,7 +182,7 @@ describe("ApplicationLog", () => {
     withStore(":memory:", (store) => {
       const log = store.applications();
       expect(() => start(log)).toThrow(/FOREIGN KEY/);
-      expect(() => log.markSubmitting(99)).toThrow(/99/);
+      expect(() => log.markSubmitting(99, 100)).toThrow(/99/);
       expect(() => log.finish(99, { outcome: "filled", now, jobStatus: "to_apply" })).toThrow(/99/);
     });
   });
@@ -193,7 +193,7 @@ describe("ApplicationLog", () => {
       const log = store.applications();
       const finish = (id: number, outcome: "submitted" | "unconfirmed" | "needs_review" | "closed" | "error" | "filled") =>
         log.finish(id, { outcome, now, jobStatus: "to_apply" });
-      log.markSubmitting(start(log));
+      log.markSubmitting(start(log), 100);
       finish(start(log), "submitted");
       finish(start(log), "unconfirmed");
       expect(log.submittedOn(day)).toBe(3);
@@ -255,7 +255,7 @@ describe("never submitting a posting twice", () => {
       store.addJobs([job()]);
       const log = store.applications();
       const id = start(log);
-      log.markSubmitting(id);
+      log.markSubmitting(id, 100);
       log.finish(id, { outcome, reason: "browser crashed", now, jobStatus: "to_apply" });
       expect(log.history(jobKey)[0]).toMatchObject({ outcome: "unconfirmed", reason: "browser crashed" });
       expect(store.counts()).toEqual({ needs_review: 1 });
@@ -268,7 +268,7 @@ describe("never submitting a posting twice", () => {
       store.addJobs([job()]);
       const log = store.applications();
       const id = start(log);
-      log.markSubmitting(id);
+      log.markSubmitting(id, 100);
       log.finish(id, { outcome, now, jobStatus: "needs_review" });
       expect(log.history(jobKey)[0].outcome).toBe(outcome);
       expect(log.submittedOn(day)).toBe(counted);
@@ -292,10 +292,10 @@ describe("never submitting a posting twice", () => {
       store.addJobs([job(), renamed]);
       const log = store.applications();
       const [earlier, sameKey, newKey] = [start(log), start(log), start(log, { jobKey: renamedKey })];
-      if (outcome === "submitting") log.markSubmitting(earlier);
+      if (outcome === "submitting") log.markSubmitting(earlier, 100);
       else log.finish(earlier, { outcome, now, jobStatus: "applied" });
-      expect(() => log.markSubmitting(sameKey)).toThrow(/already have submitted/);
-      expect(() => log.markSubmitting(newKey)).toThrow(/already have submitted/);
+      expect(() => log.markSubmitting(sameKey, 100)).toThrow(/already have submitted/);
+      expect(() => log.markSubmitting(newKey, 100)).toThrow(/already have submitted/);
       expect(log.submittedOn(day)).toBe(1);
     });
   });
@@ -307,9 +307,28 @@ describe("never submitting a posting twice", () => {
       for (const outcome of ["needs_review", "error"] as const) log.finish(start(log), { outcome, now, jobStatus: "to_apply" });
       log.finish(start(log, { mode: "dry_run" }), { outcome: "filled", now, jobStatus: "to_apply" });
       const id = start(log);
-      log.markSubmitting(id);
+      log.markSubmitting(id, 100);
       expect(log.submittedOn(day)).toBe(1);
     });
+  });
+
+  it("gives the last place under the cap to one of two runs", async () => {
+    const store = new JobStore(file);
+    try {
+      const other = job({ id: "2", title: "Another role" });
+      store.addJobs([job(), other]);
+      const log = store.applications();
+      const theirs = start(log);
+      const ours = log.start({ jobKey: dedupeKey(other), ats: "greenhouse", mode: "submit", localDay: day, now });
+      const run = await writeElsewhere(`UPDATE applications SET outcome = 'submitting' WHERE id = ${theirs}`);
+      expect(() => log.markSubmitting(ours, 1)).toThrow(/daily cap/);
+      await run.done;
+      expect(log.submittedOn(day)).toBe(1);
+      log.markSubmitting(ours, 2);
+      expect(log.submittedOn(day)).toBe(2);
+    } finally {
+      store.close();
+    }
   });
 
   it("sees a claim that another run is still writing", async () => {
@@ -319,7 +338,7 @@ describe("never submitting a posting twice", () => {
       const log = store.applications();
       const [theirs, ours] = [start(log), start(log)];
       const other = await writeElsewhere(`UPDATE applications SET outcome = 'submitting' WHERE id = ${theirs}`);
-      expect(() => log.markSubmitting(ours)).toThrow(/already have submitted/);
+      expect(() => log.markSubmitting(ours, 100)).toThrow(/already have submitted/);
       await other.done;
       expect(log.history(jobKey).map((a) => a.outcome)).toEqual(["submitting", "started"]);
     } finally {
@@ -332,13 +351,13 @@ describe("never submitting a posting twice", () => {
       store.addJobs([job()]);
       const log = store.applications();
       const dryRun = start(log, { mode: "dry_run" });
-      expect(() => log.markSubmitting(dryRun)).toThrow(/dry_run/);
+      expect(() => log.markSubmitting(dryRun, 100)).toThrow(/dry_run/);
       const finished = start(log);
       log.finish(finished, { outcome: "needs_review", now, jobStatus: "needs_review" });
-      expect(() => log.markSubmitting(finished)).toThrow(/needs_review/);
+      expect(() => log.markSubmitting(finished, 100)).toThrow(/needs_review/);
       const clicked = start(log);
-      log.markSubmitting(clicked);
-      expect(() => log.markSubmitting(clicked)).toThrow(/submitting/);
+      log.markSubmitting(clicked, 100);
+      expect(() => log.markSubmitting(clicked, 100)).toThrow(/submitting/);
       expect(log.history(jobKey).map((a) => a.outcome)).toEqual(["started", "needs_review", "submitting"]);
     });
   });

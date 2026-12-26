@@ -151,9 +151,17 @@ function readFieldsInPage(): FormField[] {
     return (
       own ??
       (host ? labelledBy(host) ?? attributeLabel(host, "aria-label") : undefined) ??
-      attributeLabel(el, "aria-label") ??
-      attributeLabel(el, "placeholder")
+      attributeLabel(el, "aria-label")
     );
+  }
+
+  /** For a field without a label of its own. A form can put the same "Type your response" in every box, so the text above comes first. */
+  function nearbyLabel(el: HTMLElement, group: HTMLElement[]): Label | undefined {
+    const above = precedingText(group);
+    const placeholder = attributeLabel(el, "placeholder");
+    // A heading is about the whole section, so there the placeholder says more.
+    const isHeading = above?.elements.some((e) => e.matches("h1, h2, h3, h4, h5, h6, header") || e.querySelector("h1, h2, h3, h4, h5, h6"));
+    return isHeading ? placeholder ?? above : above ?? placeholder;
   }
 
   function isUsable(el: HTMLElement): boolean {
@@ -163,7 +171,7 @@ function readFieldsInPage(): FormField[] {
     if (isVisible(el)) return true;
     // Styled uploads, radios, checkboxes and dropdowns hide the real input and show its label instead.
     if (kind !== "file" && kind !== "radio" && kind !== "checkbox" && kind !== "combobox") return false;
-    const label = controlLabel(el) ?? precedingText([el]);
+    const label = controlLabel(el) ?? nearbyLabel(el, [el]);
     return label?.elements.some(isVisible) ?? false;
   }
 
@@ -238,7 +246,7 @@ function readFieldsInPage(): FormField[] {
     const isGroup = kind === "radio" || kind === "checkboxes";
     const container = ownContainer(group);
     const question = container && containerLabel(container);
-    const label = (isGroup ? question : controlLabel(first)) ?? precedingText(group);
+    const label = isGroup ? question ?? precedingText(group) : controlLabel(first) ?? nearbyLabel(first, group);
     const text = label?.text ?? "";
     // A lone checkbox can sit in a fieldset whose legend carries the required marker.
     const requiredText = kind === "checkbox" ? `${text} ${question?.text ?? ""}` : text;

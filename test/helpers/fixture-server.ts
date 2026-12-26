@@ -4,6 +4,7 @@ export interface FixtureResponse {
   status?: number;
   /** Content type; HTML when left out. */
   type?: string;
+  headers?: Record<string, string>;
   body: string;
 }
 export type FixtureRoute = FixtureResponse | ((req: IncomingMessage, body: string) => FixtureResponse);
@@ -29,7 +30,7 @@ export function startFixtureServer(routes: Record<string, FixtureRoute>): Promis
       requests.push({ method: req.method ?? "GET", url, body });
       const route = byPath.get(url.split("?")[0] ?? url) ?? { status: 404, body: "Not found" };
       const reply = typeof route === "function" ? route(req, body) : route;
-      res.writeHead(reply.status ?? 200, { "Content-Type": reply.type ?? "text/html; charset=utf-8" });
+      res.writeHead(reply.status ?? 200, { "Content-Type": reply.type ?? "text/html; charset=utf-8", ...reply.headers });
       res.end(reply.body);
     });
   });

@@ -21,8 +21,8 @@ export interface AttemptRow {
 
 export interface ApplicationLog {
   start(a: Pick<AttemptRow, "jobKey" | "ats" | "mode" | "localDay"> & { now: Date }): number;
-  /** Claims the posting right before the submit click. Throws, and so must stop the click, unless this is a started submit-mode attempt and no other attempt may have submitted the posting. */
-  markSubmitting(id: number): void;
+  /** Claims the posting right before the submit click. Throws, and so must stop the click, unless this is a started submit-mode attempt no other attempt may have submitted the posting, and fewer than `dailyCap` went out on the attempt's day. */
+  markSubmitting(id: number, dailyCap: number): void;
   /**
    * One transaction: closes the attempt row and sets jobs.status. Throws if the attempt is already closed.
    * After markSubmitting the application may have gone out, so error, closed and filled are stored as unconfirmed, and the job as needs_review.
@@ -56,7 +56,7 @@ const RowSchema = z.object({
   screenshot_path: z.string().nullable(),
 });
 
-const StateSchema = RowSchema.pick({ job_key: true, mode: true, outcome: true });
+const StateSchema = RowSchema.pick({ job_key: true, mode: true, outcome: true, local_day: true });
 
 /** Only adds to the database, so it is safe to run on every open. */
 export function ensureApplicationsSchema(db: DatabaseSync): void {
@@ -92,7 +92,7 @@ export function createApplicationLog(db: DatabaseSync): ApplicationLog {
       return Number(r.lastInsertRowid);
     },
 
-    markSubmitting(id) {
+    markSubmitting(id, dailyCap) {
       inTransaction(db, () => {
         const attempt = attemptState(db, id);
         if (attempt.mode !== "submit" || attempt.outcome !== "started") {
@@ -102,6 +102,8 @@ export function createApplicationLog(db: DatabaseSync): ApplicationLog {
           .prepare(`SELECT COUNT(*) AS n FROM ${SAME_POSTING} WHERE me.key = ? AND a.id <> ? AND a.mode = 'submit' AND a.outcome IN ('submitting', 'submitted', 'unconfirmed')`)
           .get(attempt.job_key, id);
         if (CountSchema.parse(others).n > 0) throw new Error("Another attempt may already have submitted this posting");
+        // Counted under the write lock, so two runs cannot both take the last place.
+        if (countSubmitted(db, attempt.local_day) >= dailyCap) throw new Error("the daily cap was reached before submitting");
         db.prepare("UPDATE applications SET outcome = 'submitting' WHERE id = ?").run(id);
       });
     },
@@ -119,10 +121,7 @@ export function createApplicationLog(db: DatabaseSync): ApplicationLog {
     },
 
     submittedOn(day) {
-      const row = db
-        .prepare("SELECT COUNT(*) AS n FROM applications WHERE local_day = ? AND mode = 'submit' AND outcome IN ('submitting', 'submitted', 'unconfirmed')")
-        .get(day);
-      return CountSchema.parse(row).n;
+      return countSubmitted(db, day);
     },
 
     history(jobKey) {
@@ -146,8 +145,15 @@ function dayFormat(timeZone: string): Intl.DateTimeFormat {
   }
 }
 
+function countSubmitted(db: DatabaseSync, day: string): number {
+  const row = db
+    .prepare("SELECT COUNT(*) AS n FROM applications WHERE local_day = ? AND mode = 'submit' AND outcome IN ('submitting', 'submitted', 'unconfirmed')")
+    .get(day);
+  return CountSchema.parse(row).n;
+}
+
 function attemptState(db: DatabaseSync, id: number): z.infer<typeof StateSchema> {
-  const row = db.prepare("SELECT job_key, mode, outcome FROM applications WHERE id = ?").get(id);
+  const row = db.prepare("SELECT job_key, mode, outcome, local_day FROM applications WHERE id = ?").get(id);
   if (!row) throw new Error(`No application attempt with id ${id}`);
   return StateSchema.parse(row);
 }

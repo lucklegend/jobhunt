@@ -9,13 +9,12 @@ import { access } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { parseArgs } from "node:util";
-import type { Browser } from "playwright-core";
 import { createApplyOne } from "../apply/apply-one.js";
 import { artifactPaths, resolveResume, safeText, writeRecord } from "../apply/artifacts.js";
 import { createAshbyAdapter } from "../apply/ats/ashby.js";
 import { createGreenhouseAdapter } from "../apply/ats/greenhouse.js";
 import { createLeverAdapter } from "../apply/ats/lever.js";
-import { browserChannel, launchBrowser, type BrowserChannel } from "../apply/browser/launch.js";
+import { browserChannel, launchBrowser, type BrowserChannel, type LaunchedBrowser } from "../apply/browser/launch.js";
 import { openFormSession } from "../apply/browser/session.js";
 import { createFetchJson } from "../apply/http.js";
 import { runApply, type RunSummary } from "../apply/run.js";
@@ -28,9 +27,21 @@ import { JobStore } from "../store/db.js";
 
 const dataDir = process.env.JOBHUNT_DATA ?? "data";
 
+const USAGE = `Fills in the application forms of the to_apply jobs on Greenhouse, Lever and Ashby.
+
+  npm run apply                 dry run: fill up to 10 forms, submit nothing
+  npm run apply -- [options]
+
+  --limit <n>   attempt at most n jobs
+  --job <key>   only the job with this key
+  --headed      show the browser window
+  --submit      send applications for real, up to dailyCap a day
+  --help, -h    show this text`;
+
 function readFlags(hasOverride: boolean) {
   const { values } = parseArgs({
     options: {
+      help: { type: "boolean", short: "h", default: false },
       submit: { type: "boolean", default: false },
       headed: { type: "boolean", default: false },
       limit: { type: "string" },
@@ -42,6 +53,7 @@ function readFlags(hasOverride: boolean) {
   if (values["delay-ms"] !== undefined && !hasOverride) throw new Error("Unknown option '--delay-ms'");
   const mode: ApplyMode = values.submit ? "submit" : "dry_run";
   return {
+    help: values.help,
     mode,
     headless: !values.headed,
     jobKey: values.job,
@@ -81,7 +93,7 @@ function guardTokens({ email, phone, name }: Pick<Profile, "email" | "phone" | "
   return [email, phone, ...names];
 }
 
-async function startBrowser(channel: BrowserChannel, headless: boolean): Promise<Browser> {
+async function startBrowser(channel: BrowserChannel, headless: boolean): Promise<LaunchedBrowser> {
   try {
     return await launchBrowser({ channel, headless });
   } catch (err) {
@@ -114,7 +126,11 @@ function printSummary({ attempted, byOutcome, submittedToday, remainingCap, stop
 
 async function run(): Promise<void> {
   const origin = localOrigin(process.env.JOBHUNT_ATS_ORIGIN);
-  const { mode, headless, jobKey, limit, maxDelayMs } = readFlags(origin !== undefined);
+  const { help, mode, headless, jobKey, limit, maxDelayMs } = readFlags(origin !== undefined);
+  if (help) {
+    console.log(USAGE);
+    return;
+  }
   const channel = browserChannel(process.env, process.platform);
 
   const { profile, answers, rules } = await loadSetup(dataDir);
@@ -130,13 +146,14 @@ async function run(): Promise<void> {
   try {
     const log = store.applications();
     const stop = stopOnCtrlC();
-    const browser = await startBrowser(channel, headless);
+    const { browser, close } = await startBrowser(channel, headless);
     try {
       if (mode === "submit") {
         const sent = log.submittedOn(localDay(now(), timeZone));
         const remaining = Math.max(0, dailyCap - sent);
         const most = Math.min(limit ?? remaining, remaining);
-        console.log(`Submitting for real: up to ${most} applications today (cap ${dailyCap}, already sent ${sent})`);
+        // With nothing left, runApply says that the cap is reached.
+        if (most > 0) console.log(`Submitting for real: up to ${most} applications today (cap ${dailyCap}, already sent ${sent})`);
       } else {
         const dir = resolve(dataDir, "applications");
         console.log(`Dry run: forms are filled but not submitted. Screenshots and records go to ${dir}`);
@@ -173,7 +190,7 @@ async function run(): Promise<void> {
       });
       printSummary(summary, store);
     } finally {
-      await browser.close();
+      await close();
     }
   } finally {
     store.close();

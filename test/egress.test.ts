@@ -1,4 +1,4 @@
-import { connect } from "node:net";
+import { connect, createServer } from "node:net";
 import type { Browser } from "playwright-core";
 import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
 import { openEgress } from "../src/apply/browser/egress.js";
@@ -6,14 +6,15 @@ import { browserChannel, launchBrowser } from "../src/apply/browser/launch.js";
 import { startFixtureServer, type FixtureServer } from "./helpers/fixture-server.js";
 
 let browser: Browser;
+let closeBrowser: (() => Promise<void>) | undefined;
 let server: FixtureServer;
 
 beforeAll(async () => {
   server = await startFixtureServer({ "/": { body: "<p>x</p>" }, "/collect": (_, body) => ({ status: 201, body }) });
-  browser = await launchBrowser({ channel: browserChannel(process.env, process.platform), headless: true });
+  ({ browser, close: closeBrowser } = await launchBrowser({ channel: browserChannel(process.env, process.platform), headless: true }));
 }, 60_000);
 afterAll(async () => {
-  await browser?.close();
+  await closeBrowser?.();
   await server?.close();
 });
 beforeEach(() => {
@@ -83,6 +84,7 @@ it("tunnels, and drops an open tunnel when cut", async () => {
 it.each([
   ["a path instead of an address", "GET / HTTP/1.1\r\nHost: x\r\n\r\n"],
   ["another protocol", "GET ftp://x/ HTTP/1.1\r\nHost: x\r\n\r\n"],
+  ["an address Node cannot read", "GET http://%ff@x/ HTTP/1.1\r\nHost: x\r\n\r\n"],
   ["a tunnel to nowhere", "CONNECT :::: HTTP/1.1\r\nHost: x\r\n\r\n"],
   ["a tunnel to a closed port", "CONNECT 127.0.0.1:1 HTTP/1.1\r\nHost: x\r\n\r\n"],
 ])("hangs up on %s and keeps working", async (_, text) => {
@@ -93,4 +95,28 @@ it.each([
   const next = rawClient(egress.server, `GET ${server.origin}/ HTTP/1.1\r\nHost: x\r\n\r\n`);
   await expect.poll(next.received).toContain("<p>x</p>");
   await egress.cut();
+});
+
+it("survives a request that announces a trailer", async () => {
+  const egress = await openEgress();
+  const client = rawClient(egress.server, `GET ${server.origin}/ HTTP/1.1\r\nHost: x\r\nTrailer: x\r\n\r\n`);
+  await expect.poll(client.received).toContain("<p>x</p>");
+  await egress.cut();
+});
+
+it.each([
+  ["a trailer next to a length", "HTTP/1.1 200 OK\r\nTrailer: x\r\nContent-Length: 2\r\n\r\nok"],
+  ["an impossible status", "HTTP/1.1 099 Odd\r\nContent-Length: 2\r\n\r\nok"],
+])("survives a reply with %s", async (_, reply) => {
+  const odd = createServer((socket) => socket.on("error", () => undefined).once("data", () => socket.end(reply)));
+  await new Promise<void>((done) => odd.listen(0, "127.0.0.1", done));
+  const address = odd.address();
+  if (!address || typeof address === "string") throw new Error("no port");
+  const egress = await openEgress();
+  const client = rawClient(egress.server, `GET http://127.0.0.1:${address.port}/ HTTP/1.1\r\nHost: x\r\n\r\n`);
+  await expect.poll(client.closed, { timeout: 5000 }).toBe(true);
+  const next = rawClient(egress.server, `GET ${server.origin}/ HTTP/1.1\r\nHost: x\r\n\r\n`);
+  await expect.poll(next.received).toContain("<p>x</p>");
+  await egress.cut();
+  odd.close();
 });

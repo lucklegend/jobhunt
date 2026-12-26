@@ -1,25 +1,32 @@
-import type { Browser, BrowserContext, BrowserContextOptions, Request } from "playwright-core";
+import type { Browser, BrowserContext, BrowserContextOptions } from "playwright-core";
 import { openEgress, type Egress } from "./egress.js";
+import { answerMatcher, tokenMatcher, type AnswerMatcher } from "./pii-match.js";
 
 export interface PiiGuard {
   /** URLs of the requests and WebSockets that were stopped, in order. */
   blocked(): string[];
   /** From here on also stops every request that can carry form data. Call before anything is typed into the page. */
   stopSending(): void;
-  /** Also stops requests that carry `value`, when it is long enough not to turn up in an address by chance. */
+  /** Also stops requests that carry `value`. A short one counts only as a whole value or a hash, and one or two digits not at all. */
   protect(value: string): void;
   /** Cuts the network, then closes the context. Closing it directly lets requests out that running scripts send at that moment. */
   close(): Promise<void>;
 }
 
-const MIN_PROTECTED_LENGTH = 8;
+/** What the guard judges a request by, from either of the two places that see requests. */
+interface Outgoing {
+  url: string;
+  method: string;
+  headers: Record<string, string>;
+  body: Buffer | undefined;
+}
 
 /**
  * Opens a context that keeps personal data on this machine during a dry run: aborts every request from its pages,
  * frames and popups that carries one of `tokens`, uploads a file, or has a body that cannot be read.
  */
 export async function openGuardedContext(
-  browser: Pick<Browser, "newContext">,
+  browser: Pick<Browser, "newContext" | "newBrowserCDPSession">,
   tokens: string[],
   options: Omit<BrowserContextOptions, "proxy" | "serviceWorkers"> = {},
 ): Promise<{ context: BrowserContext; guard: PiiGuard }> {
@@ -28,7 +35,7 @@ export async function openGuardedContext(
   try {
     // A service worker's requests would not pass through context.route.
     context = await browser.newContext({ ...options, serviceWorkers: "block", proxy: { server: egress.server } });
-    return { context, guard: await installGuard(context, tokens, egress) };
+    return { context, guard: await installGuard(browser, context, tokens, egress) };
   } catch (err) {
     await egress.cut();
     await context?.close();
@@ -37,12 +44,30 @@ export async function openGuardedContext(
 }
 
 /** Must run before the context's first page opens. */
-async function installGuard(context: BrowserContext, tokens: string[], egress: Egress): Promise<PiiGuard> {
+async function installGuard(browser: Pick<Browser, "newBrowserCDPSession">, context: BrowserContext, tokens: string[], egress: Egress): Promise<PiiGuard> {
   const blocked: string[] = [];
-  let carriesToken = tokenMatcher(tokens);
+  const carriesToken = tokenMatcher(tokens);
+  const answers: AnswerMatcher[] = [];
   const known = new Set(tokens);
   let sendingStopped = false;
 
+  function isSafe({ url, method, headers, body }: Outgoing): boolean {
+    const isRead = ["GET", "HEAD", "OPTIONS"].includes(method);
+    // Some forms save each field as it is filled in, and a lone answer such as a salary matches no token.
+    if (sendingStopped && !isRead) return false;
+    const contentType = Object.entries(headers).find(([name]) => name.toLowerCase() === "content-type")?.[1] ?? "";
+    if (/multipart\//i.test(contentType)) return false;
+    // A streamed body is reported the same way as no body at all.
+    if (!body && !isRead) return false;
+    const text = body ? readableText(body) : "";
+    if (text === undefined) return false;
+    if ([url, text, ...Object.values(headers)].some((part) => carriesToken(part) || answers.some((answer) => answer.anywhere(part)))) return false;
+    return !answers.some((answer) => answer.asValue(url, headers));
+  }
+
+  // tsx wraps nested functions in calls to a helper that does not exist in the page, which would stop the scripts
+  // below at their first line. A string, so that it is not rewritten itself.
+  await context.addInitScript({ content: "globalThis.__name ??= (fn) => fn" });
   // These send data without passing through context.route, or, for a worker, can open a WebSocket that does.
   await context.addInitScript(() => {
     for (const name of ["Worker", "SharedWorker", "WebTransport", "RTCPeerConnection", "webkitRTCPeerConnection", "fetchLater"]) {
@@ -84,7 +109,7 @@ async function installGuard(context: BrowserContext, tokens: string[], egress: E
       }
     }
   });
-  // The pages a site asks the browser to load ahead also skip context.route. The rules are taken out before they are read.
+  // The pages a site asks the browser to load ahead also skip context.route. launchBrowser turns that off; this holds in a browser that ignores the setting.
   await context.addInitScript(() => {
     const observer = new MutationObserver((records) => {
       for (const node of records.flatMap((record) => [...record.addedNodes])) {
@@ -111,41 +136,61 @@ async function installGuard(context: BrowserContext, tokens: string[], egress: E
   });
   await context.route("**/*", async (route) => {
     const request = route.request();
-    // Some forms save each field as it is filled in, and a lone answer such as a salary matches no token.
-    const allowed = !sendingStopped || ["GET", "HEAD", "OPTIONS"].includes(request.method());
-    const safe = allowed && isSafe(request, carriesToken);
+    const safe = isSafe({ url: request.url(), method: request.method(), headers: request.headers(), body: request.postDataBuffer() ?? undefined });
     if (!safe) blocked.push(request.url());
     // Either call fails when the page has closed in the meantime, and then nothing is sent.
     await (safe ? route.continue() : route.abort()).catch(() => undefined);
   });
+  // Sees requests that skip context.route: from a popup that closes right after sending, or a <link rel="prerender">.
+  const network = await browser.newBrowserCDPSession();
+  network.on("Fetch.requestPaused", ({ requestId, request }) => {
+    const { url, method, headers, postData, postDataEntries = [], hasPostData } = request;
+    const parts = postDataEntries.flatMap(({ bytes }) => (bytes === undefined ? [] : [Buffer.from(bytes, "base64")]));
+    const isWhole = parts.length > 0 && parts.length === postDataEntries.length;
+    const body = isWhole ? Buffer.concat(parts) : postData === undefined ? undefined : Buffer.from(postData);
+    const safe = (!hasPostData || body !== undefined) && isSafe({ url, method, headers, body });
+    if (!safe && !blocked.includes(request.url)) blocked.push(request.url);
+    const answer = safe
+      ? network.send("Fetch.continueRequest", { requestId })
+      : network.send("Fetch.failRequest", { requestId, errorReason: "BlockedByClient" });
+    // Fails when the page has closed in the meantime, and then nothing is sent.
+    answer.catch(() => undefined);
+  });
+  await network.send("Fetch.enable", { patterns: [{ urlPattern: "*" }] });
+  await checkInstalled(context);
   return {
     blocked: () => [...blocked],
     stopSending: () => {
       sendingStopped = true;
     },
     protect: (value) => {
-      if (known.has(value) || squash(value).length < MIN_PROTECTED_LENGTH) return;
+      if (known.has(value)) return;
       known.add(value);
-      carriesToken = tokenMatcher([...known]);
+      const matcher = answerMatcher(value);
+      if (matcher) answers.push(matcher);
     },
     close: async () => {
       // While a context closes its scripts can still run, and what they send then skips context.route.
       await egress.cut();
       await context.close();
+      await network.detach().catch(() => undefined);
     },
   };
 }
 
-function isSafe(request: Request, carriesToken: (text: string) => boolean): boolean {
-  const headers = request.headers();
-  if (/multipart\//i.test(headers["content-type"] ?? "")) return false;
-  if ([request.url(), ...Object.values(headers)].some(carriesToken)) return false;
-
-  const body = request.postDataBuffer();
-  // Playwright reports a streamed body the same way as no body at all.
-  if (!body) return ["GET", "HEAD", "OPTIONS"].includes(request.method());
-  const text = readableText(body);
-  return text !== undefined && !carriesToken(text);
+/** A script that fails in the page does so silently, so this looks for its effect. Throws when there is none. */
+async function checkInstalled(context: BrowserContext): Promise<void> {
+  const page = await context.newPage();
+  const isGuarded = await page.evaluate(() => {
+    let heard = false;
+    addEventListener("pagehide", () => {
+      heard = true;
+    });
+    dispatchEvent(new Event("pagehide"));
+    return !heard && !("Worker" in globalThis);
+  });
+  await page.close();
+  if (!isGuarded) throw new Error("the dry-run guard did not start in the page");
 }
 
 /** The body as text, or undefined when it is binary or compressed and so cannot be checked. */
@@ -157,61 +202,4 @@ function readableText(body: Buffer): string | undefined {
   } catch {
     return undefined;
   }
-}
-
-/** Tells whether a text contains any of the tokens, however the page encoded or formatted them. */
-function tokenMatcher(tokens: string[]): (text: string) => boolean {
-  const checks = tokens.filter((token) => squash(token) !== "").map(tokenCheck);
-  return (text) => decodings(text).some((decoded) => checks.some((check) => check(decoded)));
-}
-
-function tokenCheck(token: string): (decoded: string) => boolean {
-  const digits = token.replace(/\D/g, "");
-  if (digits.length >= 7 && !/\p{L}/u.test(token)) {
-    // Forms often send the country code apart from the number, or replace it with a 0.
-    const subscriber = digits.slice(-9);
-    return (decoded) => decoded.replace(/\D/g, "").includes(subscriber);
-  }
-  const whole = squash(token);
-  const words = wordsOf(token);
-  const isPhrase = /\s/.test(token.trim()) && words.size > 1;
-  return (decoded) => {
-    if (squash(decoded).includes(whole)) return true;
-    // A name sent as separate first and last name fields.
-    const present = wordsOf(decoded);
-    return isPhrase && [...words].every((word) => present.has(word));
-  };
-}
-
-function wordsOf(text: string): Set<string> {
-  return new Set(text.normalize("NFKC").toLowerCase().match(/[\p{L}\p{N}]+/gu));
-}
-
-/** Letters and digits only, so spaces, "+", and punctuation cannot hide a match. */
-function squash(text: string): string {
-  return text.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
-}
-
-/** The text itself, then with URL, JSON and base64 encoding undone, including one inside another. */
-function decodings(text: string): string[] {
-  const found = new Set([text]);
-  let layer = [text];
-  for (let depth = 0; depth < 3; depth++) {
-    layer = layer.flatMap((t) => [unescape(t), ...fromBase64(t)]).filter((t) => !found.has(t));
-    for (const t of layer) found.add(t);
-  }
-  return [...found];
-}
-
-function unescape(text: string): string {
-  return text
-    .replace(/(?:%[0-9a-f]{2})+/gi, (run) => Buffer.from(run.replaceAll("%", ""), "hex").toString("utf8"))
-    .replace(/\\+u([0-9a-f]{4})/gi, (_, hex: string) => String.fromCharCode(parseInt(hex, 16)))
-    .replace(/\\+[nrt]/g, " ");
-}
-
-function fromBase64(text: string): string[] {
-  // A "/" can be part of the data or the path separator in front of it.
-  const runs = [...(text.match(/[\w+/-]{12,}/g) ?? []), ...(text.match(/[\w+-]{12,}/g) ?? [])];
-  return runs.map((run) => Buffer.from(run, "base64").toString("utf8"));
 }

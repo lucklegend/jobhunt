@@ -31,14 +31,25 @@ export function openEgress(): Promise<Egress> {
       res.destroy();
       return;
     }
-    const upstream = httpRequest(url, { method: req.method, headers: req.headers, agent: false }, (reply) => {
-      res.writeHead(reply.statusCode ?? 502, reply.rawHeaders);
-      reply.on("error", () => res.destroy());
-      reply.pipe(res);
-    });
-    upstream.on("socket", track).on("error", () => res.destroy());
-    res.on("close", () => upstream.destroy());
-    req.pipe(upstream);
+    // Node throws on this one later, where nothing can catch it. Browsers never send it.
+    delete req.headers.trailer;
+    // Node refuses some addresses and replies that a browser or a server may still send. That ends this request only.
+    try {
+      const upstream = httpRequest(url, { method: req.method, headers: req.headers, agent: false }, (reply) => {
+        reply.on("error", () => res.destroy());
+        try {
+          res.writeHead(reply.statusCode ?? 502, reply.rawHeaders);
+          reply.pipe(res);
+        } catch {
+          res.destroy();
+        }
+      });
+      upstream.on("socket", track).on("error", () => res.destroy());
+      res.on("close", () => upstream.destroy());
+      req.pipe(upstream);
+    } catch {
+      res.destroy();
+    }
   });
   proxy.on("connection", track);
 

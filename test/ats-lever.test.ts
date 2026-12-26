@@ -60,6 +60,7 @@ describe("lever adapter", () => {
 describe.skipIf(process.env.JOBHUNT_SKIP_BROWSER_TESTS === "1")("lever adapter on a page", () => {
   const formPath = `/acme/${POSTING}/apply`;
   let browser: Browser | undefined;
+  let closeBrowser: (() => Promise<void>) | undefined;
   let server: FixtureServer;
   let page: Page;
 
@@ -72,13 +73,13 @@ describe.skipIf(process.env.JOBHUNT_SKIP_BROWSER_TESTS === "1")("lever adapter o
       [formPath]: (req) => ({ body: req.method === "POST" ? thanks : apply }),
       [`/acme/${POSTING}/thanks`]: { body: "<p>Any wording</p>" },
     });
-    browser = await launchBrowser({ channel: browserChannel(process.env, process.platform), headless: true });
+    ({ browser, close: closeBrowser } = await launchBrowser({ channel: browserChannel(process.env, process.platform), headless: true }));
   }, 60_000);
 
   afterAll(async () => {
-    await browser?.close();
+    await closeBrowser?.();
     await server.close();
-  });
+  }, 60_000);
 
   beforeEach(async () => {
     if (!browser) throw new Error("the browser did not start");
@@ -114,6 +115,13 @@ describe.skipIf(process.env.JOBHUNT_SKIP_BROWSER_TESTS === "1")("lever adapter o
       ["eeo[gender]", "select", false, undefined],
       ["comments", "textarea", false, undefined],
     ]);
+  });
+
+  it("reads a custom text question by the question above it, not by the box's placeholder", async () => {
+    await openForm();
+    const custom = (await readForm(page)).find((f) => f.name?.endsWith("[field3]"));
+    // Lever puts the same "Type your response" placeholder in every such box, so answers.json could not tell them apart.
+    expect(custom?.label).toBe("What should we call you?");
   });
 
   it("finds the visible submit button, and confirms only once the thank-you page replaces the form", async () => {

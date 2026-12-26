@@ -102,6 +102,7 @@ describe("greenhouse profileKeyFor", () => {
 
 describe.skipIf(process.env.JOBHUNT_SKIP_BROWSER_TESTS === "1")("greenhouse pages", () => {
   let browser: Browser | undefined;
+  let closeBrowser: (() => Promise<void>) | undefined;
   let server: FixtureServer;
   let page: Page;
   const job = { id: "acme:123" };
@@ -115,13 +116,13 @@ describe.skipIf(process.env.JOBHUNT_SKIP_BROWSER_TESTS === "1")("greenhouse page
       "/heavy": { body: Array.from({ length: 150 }, (_, i) => `<img src="/pixel?${i}">`).join("") },
       "/careers": { body: "<h1>Careers at Acme</h1><p>Thank you for applying</p>" },
     });
-    browser = await launchBrowser({ channel: browserChannel(process.env, process.platform), headless: true });
+    ({ browser, close: closeBrowser } = await launchBrowser({ channel: browserChannel(process.env, process.platform), headless: true }));
   }, 60_000);
 
   afterAll(async () => {
-    await browser?.close();
+    await closeBrowser?.();
     await server.close();
-  });
+  }, 60_000);
 
   beforeEach(async () => {
     if (!browser) throw new Error("the browser did not start");

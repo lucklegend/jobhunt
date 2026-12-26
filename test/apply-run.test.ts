@@ -35,7 +35,7 @@ function addJobs(count: number, source?: string): string[] {
 
 function addAttempt(jobKey: string, outcome: AttemptOutcome | "submitting", over: { mode?: "dry_run" | "submit"; localDay?: string } = {}): void {
   const id = log.start({ jobKey, ats: "greenhouse", mode: over.mode ?? "submit", localDay: over.localDay ?? DAY, now: NOW });
-  if (outcome === "submitting") log.markSubmitting(id);
+  if (outcome === "submitting") log.markSubmitting(id, 100);
   else log.finish(id, { outcome, now: NOW, jobStatus: "to_apply" });
 }
 

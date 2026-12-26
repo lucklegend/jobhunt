@@ -50,6 +50,7 @@ describe("ashby adapter", () => {
 
 describe.skipIf(process.env.JOBHUNT_SKIP_BROWSER_TESTS === "1")("ashby adapter on a page", () => {
   let browser: Browser | undefined;
+  let closeBrowser: (() => Promise<void>) | undefined;
   let server: FixtureServer;
   let page: Page;
 
@@ -63,13 +64,13 @@ describe.skipIf(process.env.JOBHUNT_SKIP_BROWSER_TESTS === "1")("ashby adapter o
       "/upload": { body: "" },
       "/submit": { body: success },
     });
-    browser = await launchBrowser({ channel: browserChannel(process.env, process.platform), headless: true });
+    ({ browser, close: closeBrowser } = await launchBrowser({ channel: browserChannel(process.env, process.platform), headless: true }));
   }, 60_000);
 
   afterAll(async () => {
-    await browser?.close();
+    await closeBrowser?.();
     await server.close();
-  });
+  }, 60_000);
 
   beforeEach(async () => {
     if (!browser) throw new Error("the browser did not start");

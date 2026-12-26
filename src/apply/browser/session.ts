@@ -65,7 +65,7 @@ export async function openFormSession(
         guard?.stopSending();
         // A search-as-you-type box only works if the site gets to see what is typed into it.
         const searches = fill.field.kind === "combobox" || adapter.suggestions?.(page, fill.field) !== undefined;
-        if (fill.field.kind !== "file" && !searches) guard?.protect(fill.value);
+        if (fill.field.kind !== "file" && fill.field.kind !== "checkbox" && !searches) guard?.protect(fill.value);
         return fillField(page, adapter, fill);
       },
       screenshot: async (path) => {
@@ -333,15 +333,13 @@ async function submitForm(page: Page, adapter: AtsAdapter, status: number | unde
   return { kind: "unconfirmed" };
 }
 
-// Says what is wrong with a field. "Failed to submit, please try again" can also follow a lost reply to a sent application.
-const FIELD_PROBLEM = /^invalid: |required|invalid|missing|must|blank|empty|not valid|too (long|large|short)|please (add|attach|check|choose|complete|correct|enter|fill|provide|select|upload)/i;
-
 /**
  * Undefined while there is no clear answer, which ends as unconfirmed. "Not sent" is only claimed while the form is
- * still showing on the application site. Throws when the page navigates in the middle of a check.
+ * still showing on the application site and a field is named as the problem: "Invalid server response" can also follow
+ * a lost reply to a sent application. Throws when the page navigates in the middle of a check.
  */
 async function submitResult(page: Page, adapter: AtsAdapter, errorsBefore: Set<string>): Promise<SubmitResult | undefined> {
-  const errors = (await formErrors(page)).filter((text) => !errorsBefore.has(text) && FIELD_PROBLEM.test(text));
+  const errors = (await formErrors(page)).filter((text) => !errorsBefore.has(text));
   if (offSiteBlocker(page.url(), adapter.hosts)) return undefined;
   if (await adapter.isConfirmed(page)) return { kind: "confirmed" };
   if (!(await adapter.submitButton(page).filter({ visible: true }).count())) return undefined;
@@ -350,19 +348,23 @@ async function submitResult(page: Page, adapter: AtsAdapter, errorsBefore: Set<s
   return errors.length ? { kind: "rejected", errors } : undefined;
 }
 
-/** The validation messages showing on the page. */
+/** The messages showing on the page that say what is wrong with a field. */
 function formErrors(page: Page): Promise<string[]> {
   return page.evaluate(() => {
-    // Alerts also announce progress ("Submitting..."), so only one that reads like an error counts.
-    const problem = /required|invalid|error|missing|fail|unable|cannot|can.?t\b|could.?n.t|must|not valid|too (long|large|short)|please (add|attach|check|choose|complete|correct|enter|fill|provide|select|try|upload)/i;
+    const saysField = /\bis (a )?required\b|\brequired field/i;
+    const describing = new Set(
+      [...document.querySelectorAll("input, select, textarea, [role=combobox]")].flatMap((el) =>
+        `${el.getAttribute("aria-errormessage") ?? ""} ${el.getAttribute("aria-describedby") ?? ""}`.split(/\s+/),
+      ),
+    );
     const errors = new Set<string>();
     for (const el of document.querySelectorAll<HTMLElement>("body *")) {
       if (!el.checkVisibility({ visibilityProperty: true })) continue;
-      const isError = el.matches(".error");
-      if (isError || el.matches("[role=alert]") || !el.childElementCount) {
+      const isMessage = el.matches(".error, [role=alert]");
+      if (isMessage || !el.childElementCount) {
         const text = (el.innerText ?? el.textContent ?? "").replace(/\s+/g, " ").trim();
-        const counts = isError ? text !== "" : el.matches("[role=alert]") ? problem.test(text) : /\bis required\b/i.test(text);
-        if (counts) errors.add(text);
+        // A field's description can also be a hint, so it has to look like an error as well.
+        if (saysField.test(text) || (isMessage && text !== "" && el.id !== "" && describing.has(el.id))) errors.add(text);
       }
       // The browser itself refuses to send a form with such a field, and shows why in a bubble outside the page.
       if (el.matches("[aria-invalid=true], form:not([novalidate]) :user-invalid:not(fieldset)")) {

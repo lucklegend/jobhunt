@@ -102,7 +102,7 @@ npm run apply -- --submit                # send applications for real
 
 In a dry run the browser reaches the internet through a small proxy inside `jobhunt`, which is shut off before the page closes so nothing slips out at the end. That proxy connects directly, so dry runs don't work on a network that requires its own proxy.
 
-A dry run is not completely silent. It types your city, province and country into Lever's own location search, because Lever only accepts a place picked from its list, so that text does reach Lever. Search boxes on the other sites that look things up as you type can do the same with the answer typed into them.
+A dry run is not completely silent. It cannot recognise very short answers (one character, or a number of one or two digits), a short answer in the path of an address, or an internal code a form uses in place of the option you picked, so a site could still receive those. It types your city, province and country into Lever's own location search, because Lever only accepts a place picked from its list, so that text does reach Lever. Search boxes on the other sites that look things up as you type can do the same with the answer typed into them.
 
 **`--submit`** sends applications for real, up to `dailyCap` in `rules.json` per day (in your profile's time zone). Only real submissions count toward the cap; dry runs and jobs that were never submitted don't. Do a dry run of one job on each site and check the screenshot before your first `--submit`.
 

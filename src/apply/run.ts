@@ -158,8 +158,7 @@ async function attempt(deps: RunDeps, job: StoredJob, adapter: AtsAdapter): Prom
   // The last stop before the click. Throwing here keeps applyOne from submitting.
   function markSubmitting(): void {
     if (earlierSubmission(log.history(job.key))) throw new Error("this job was already submitted");
-    if (log.submittedOn(day) >= deps.dailyCap) throw new Error("the daily cap was reached before submitting");
-    log.markSubmitting(attemptId);
+    log.markSubmitting(attemptId, deps.dailyCap);
     submitting = true;
   }
 
