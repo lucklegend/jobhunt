@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Test Role</title></head>
+<body>
+<form action="/submit" method="post">
+  <label>Email<input name="email" type="email" required></label>
+  <button type="submit">Submit application</button>
+</form>
+<div id="status" role="alert"></div>
+<script>
+  // Progress is announced as an alert, which is not an error.
+  document.querySelector("form").addEventListener("submit", (event) => {
+    event.preventDefault();
+    document.getElementById("status").textContent = "Submitting your application...";
+    const body = new URLSearchParams(new FormData(event.target));
+    setTimeout(() => fetch("/submit", { method: "POST", body }).then(() => location.assign("/thanks")), 400);
+  });
+</script>
+</body>
+</html>

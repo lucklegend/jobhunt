@@ -3,6 +3,7 @@ import { dirname } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import type { Job, PrefilterResult } from "../match/prefilter.js";
 import type { Score } from "../score/score.js";
+import { createApplicationLog, ensureApplicationsSchema, type ApplicationLog } from "./applications.js";
 
 export type JobStatus = "new" | "skipped" | "to_apply" | "needs_review" | "applied" | "failed";
 
@@ -22,10 +23,13 @@ export function dedupeKey(job: Pick<Job, "company" | "title">): string {
 
 export class JobStore {
   private db: DatabaseSync;
+  private log: ApplicationLog;
 
   constructor(file = process.env.JOBHUNT_DB ?? "data/jobhunt.db") {
     if (file !== ":memory:") mkdirSync(dirname(file), { recursive: true });
     this.db = new DatabaseSync(file);
+    // apply and discover may run side by side: wait for the other's write instead of failing at once.
+    this.db.exec("PRAGMA busy_timeout = 5000");
     this.db.exec(`
       CREATE TABLE IF NOT EXISTS jobs (
         key TEXT PRIMARY KEY,
@@ -46,6 +50,8 @@ export class JobStore {
       );
       CREATE INDEX IF NOT EXISTS jobs_status ON jobs(status);
     `);
+    ensureApplicationsSchema(this.db);
+    this.log = createApplicationLog(this.db);
   }
 
   /** Adds jobs not seen before. Returns how many were new. */
@@ -108,6 +114,11 @@ export class JobStore {
   counts(): Record<string, number> {
     const rows = this.db.prepare("SELECT status, COUNT(*) AS n FROM jobs GROUP BY status").all() as { status: string; n: number }[];
     return Object.fromEntries(rows.map((r) => [r.status, Number(r.n)]));
+  }
+
+  /** Application attempts, on the same connection as the jobs. */
+  applications(): ApplicationLog {
+    return this.log;
   }
 
   close(): void {

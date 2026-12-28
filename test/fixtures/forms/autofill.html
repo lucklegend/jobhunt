@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Test Role</title></head>
+<body>
+<form action="/submit" method="post">
+  <label for="resume">Resume *</label><input id="resume" name="resume" type="file" style="display: none">
+  <label>Full name *<input name="name"></label>
+  <button type="submit">Submit application</button>
+</form>
+<script>
+  // Uploads the resume as soon as it is attached, then fills in the name read from it.
+  const resume = document.getElementById("resume");
+  resume.addEventListener("change", async () => {
+    const body = new FormData();
+    body.append("file", resume.files[0]);
+    const reply = await fetch("/upload", { method: "POST", body }).catch(() => undefined);
+    if (!reply) return;
+    setTimeout(() => { document.querySelector("[name=name]").value = "Name From Resume"; }, 200);
+  });
+</script>
+</body>
+</html>

@@ -1,0 +1,140 @@
+<!doctype html>
+<!-- Structure of a live Lever application page (2026-12-25) with synthetic text. The eeo[...] question is from memory. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Example Test Co. - Test Role</title>
+<style>
+  .hidden { display: none !important; }
+  .invisible-resume-upload { position: absolute; width: 1px; height: 1px; opacity: 0; }
+  .dropdown-container { display: none; position: absolute; }
+  .dropdown-no-results, .dropdown-loading-results,
+  .resume-upload-failure, .resume-upload-working, .resume-upload-success, .resume-upload-oversize { display: none; }
+  .cc-window { position: fixed; bottom: 0; left: 0; right: 0; padding: 20px; background: #333; color: #fff; }
+  .last-section-apply { margin-bottom: 80px; }
+  .main-footer { height: 250px; }
+</style>
+</head>
+<body class="application">
+<div role="dialog" aria-label="cookieconsent" class="cc-window cc-banner">
+  <button class="cc-btn cc-deny">Deny</button><button class="cc-btn cc-allow">Accept</button>
+  <h4>Privacy Notice</h4><p>This website uses cookies.</p>
+</div>
+<div class="posting-header"><h2>Test Role</h2></div>
+<form id="application-form" enctype="multipart/form-data" method="POST">
+  <div class="section application-form"><h4>Submit your application</h4><ul>
+    <li class="application-question resume"><label>
+      <div class="application-label">Resume/CV <span class="required">✱</span></div>
+      <div class="application-field">
+        <a href="#" class="postings-btn visible-resume-upload"><span class="filename"></span><span class="default-label">ATTACH RESUME/CV</span><input class="application-file-input invisible-resume-upload" id="resume-upload-input" name="resume" tabindex="-1" type="file"></a>
+        <span class="resume-upload-failure"><div class="resume-upload-label">Couldn't auto-read resume.</div></span>
+        <span class="resume-upload-working"><div class="resume-upload-label">Analyzing resume...</div></span>
+        <span class="resume-upload-success"><div class="resume-upload-label">Success!</div></span>
+      </div></label>
+      <span class="resume-upload-oversize"><p class="error-message">File exceeds the maximum upload size.</p></span>
+    </li>
+    <li class="application-question"><label><div class="application-label">Full name<span class="required">✱</span></div><div class="application-field"><input type="text" name="name" required></div></label></li>
+    <li class="application-question"><label><div class="application-label">Email<span class="required">✱</span></div><div class="application-field"><input name="email" type="email" required></div></label></li>
+    <li class="application-question"><label><div class="application-label">Phone </div><div class="application-field"><input type="text" name="phone"></div></label></li>
+    <li class="application-question"><label>
+      <div class="application-label">Current location <span class="required">✱</span></div>
+      <div class="application-field">
+        <input class="location-input" id="location-input" type="text" maxlength="100" name="location" required>
+        <input id="selected-location" type="hidden" name="selectedLocation">
+        <div class="dropdown-container">
+          <div class="dropdown-results"></div>
+          <div class="dropdown-no-results">No location found. Try entering a different location</div>
+          <div class="dropdown-loading-results"><span>Loading</span></div>
+        </div>
+      </div></label>
+    </li>
+    <li class="application-question"><label><div class="application-label">Current company </div><div class="application-field"><input type="text" name="org"></div></label></li>
+  </ul></div>
+  <div class="section application-form"><h4>Links</h4><ul>
+    <li class="application-question"><label><div class="application-label">LinkedIn URL</div><div class="application-field"><input type="text" name="urls[LinkedIn]"></div></label></li>
+    <li class="application-question"><label><div class="application-label">GitHub URL</div><div class="application-field"><input type="text" name="urls[GitHub]"></div></label></li>
+    <li class="application-question"><label><div class="application-label">Portfolio URL</div><div class="application-field"><input type="text" name="urls[Portfolio]"></div></label></li>
+  </ul></div>
+  <div class="section application-form" data-qa="additional-cards"><h4 data-qa="card-name">Custom questions</h4>
+    <input type="hidden" value="{}" name="cards[00000000-0000-4000-8000-000000000001][baseTemplate]"><ul>
+    <li class="application-question custom-question"><div>
+      <div class="application-label full-width multiple-choice"><div class="text">Are you authorized to work in Testland?<span class="required">✱</span></div></div>
+      <div class="application-field full-width required-field"><ul data-qa="multiple-choice">
+        <li><label><input type="radio" name="cards[00000000-0000-4000-8000-000000000001][field0]" value="Yes" required><span class="application-answer-alternative">Yes</span></label></li>
+        <li><label><input type="radio" name="cards[00000000-0000-4000-8000-000000000001][field0]" value="No" required><span class="application-answer-alternative">No</span></label></li>
+      </ul></div>
+    </div></li>
+    <li class="application-question custom-question"><div>
+      <div class="application-label full-width multiple-select"><div class="text">Which tools do you use?</div></div>
+      <div class="application-field full-width"><ul data-qa="checkboxes">
+        <li><label><input type="checkbox" name="cards[00000000-0000-4000-8000-000000000001][field1]" value="Docker"><span class="application-answer-alternative">Docker</span></label></li>
+        <li><label><input type="checkbox" name="cards[00000000-0000-4000-8000-000000000001][field1]" value="Git"><span class="application-answer-alternative">Git</span></label></li>
+      </ul></div>
+    </div></li>
+    <li class="application-question custom-question"><div>
+      <div class="application-label full-width dropdown"><div class="text">How did you hear about us?</div></div>
+      <div class="application-field full-width"><div class="application-dropdown"><select name="cards[00000000-0000-4000-8000-000000000001][field2]"><option value="">Select...</option><option value="Job board">Job board</option><option value="Friend">Friend</option></select></div></div>
+    </div></li>
+    <li class="application-question custom-question"><div>
+      <div class="application-label full-width text"><div class="text">What should we call you?</div></div>
+      <div class="application-field full-width"><input class="card-field-input" type="text" placeholder="Type your response" value="" name="cards[00000000-0000-4000-8000-000000000001][field3]"></div>
+    </div></li>
+  </ul></div>
+  <div class="section application-form eeo-section"><ul>
+    <li class="application-question"><label><div class="application-label">Gender</div><div class="application-field"><div class="application-dropdown"><select name="eeo[gender]"><option value="">Select ...</option><option value="Decline to self-identify">Decline to self-identify</option></select></div></div></label></li>
+  </ul></div>
+  <div class="section application-form"><label for="additional-information"><h4>Additional information</h4></label><div class="application-additional"><textarea placeholder="Add a cover letter or anything else you want to share." name="comments" id="additional-information"></textarea></div></div>
+  <input type="hidden" name="accountId" value="00000000-0000-4000-8000-000000000002">
+  <input type="hidden" name="resumeStorageId" value="">
+  <input id="hcaptchaResponseInput" type="hidden" name="h-captcha-response" value="">
+  <button id="hcaptchaSubmitBtn" type="submit" class="hidden"></button>
+  <div class="section application-form last-section-apply"><button id="btn-submit" type="button" class="postings-btn template-btn-submit">Submit application</button></div>
+</form>
+<!-- Its height lets the submit button scroll clear of the cookie banner. -->
+<div class="main-footer">Jobs powered by Lever</div>
+<script>
+  // The live page gets a token from hCaptcha here, then clicks the hidden button so the browser checks required fields.
+  document.getElementById("btn-submit").addEventListener("click", () => {
+    document.getElementById("hcaptchaResponseInput").value = "test-token";
+    document.getElementById("hcaptchaSubmitBtn").click();
+  });
+
+  // As on the live page: text typed into the location is cleared on blur unless a suggestion was picked.
+  const input = document.getElementById("location-input");
+  const selected = document.getElementById("selected-location");
+  const dropdown = document.querySelector(".dropdown-container");
+  const results = document.querySelector(".dropdown-results");
+  let search;
+  function closeDropdown() {
+    dropdown.style.display = "none";
+    results.replaceChildren();
+  }
+  input.addEventListener("input", () => { dropdown.style.display = "flex"; });
+  input.addEventListener("keyup", () => {
+    clearTimeout(search);
+    search = setTimeout(async () => {
+      const reply = await fetch(`/searchLocations?text=${encodeURIComponent(input.value)}`);
+      const places = reply.ok ? await reply.json() : [];
+      results.replaceChildren(...places.map((place, i) => {
+        const option = document.createElement("div");
+        option.className = "dropdown-location";
+        option.id = `location-${i}`;
+        option.textContent = place.name;
+        option.addEventListener("mousedown", () => {
+          input.value = place.name;
+          selected.value = JSON.stringify(place);
+          closeDropdown();
+        });
+        return option;
+      }));
+    }, 500);
+  });
+  input.addEventListener("blur", () => {
+    if (dropdown.style.display !== "flex") return;
+    closeDropdown();
+    input.value = "";
+    selected.value = "";
+  });
+</script>
+</body>
+</html>

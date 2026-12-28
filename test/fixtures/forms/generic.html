@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Generic application form</title>
+<style>
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .css-required::after { content: " *"; }
+  .off-screen { position: absolute; left: -9999px; }
+  .collapsed { height: 0; overflow: hidden; }
+</style>
+</head>
+<body>
+<h1>Test Role at Example Test Co.</h1>
+<form id="application" action="/submit" method="post">
+  <input type="hidden" name="csrf" value="token">
+
+  <!-- Honeypots: must not be read -->
+  <div class="off-screen"><label for="hp1">Website</label><input id="hp1" name="hp_offscreen" tabindex="-1"></div>
+  <div class="collapsed"><label for="hp2">Website</label><input id="hp2" name="hp_collapsed" tabindex="-1"></div>
+  <div aria-hidden="true"><label for="hp3">Website</label><input id="hp3" name="hp_aria_hidden"></div>
+  <label for="gone" style="display: none">Hidden question</label><input id="gone" name="not_shown" style="display: none">
+
+  <!-- Label sources and required markers -->
+  <p><label for="full_name">Full   name <span aria-hidden="true">*</span></label><input id="full_name" name="name" type="text"></p>
+  <p><label>Email<input name="email" type="email" required></label></p>
+  <p><span id="phone-label">Phone (required)</span><input name="phone" type="tel" aria-labelledby="phone-label"></p>
+  <p><label for="site">Portfolio (optional)</label><input id="site" type="url" required></p>
+  <p><label for="years" class="css-required">Years of experience</label><input id="years" name="years" type="number"></p>
+  <p><input name="nickname" aria-label="Preferred name" placeholder="Not this"></p>
+  <p><input name="referral" placeholder="Who referred you?"></p>
+  <p><label for="why">Why this role? ✱</label><textarea id="why" name="why"></textarea></p>
+  <p><label for="locked">Locked until later</label><input id="locked" name="locked" disabled></p>
+
+  <p>
+    <label for="notice">Notice period</label>
+    <select id="notice" name="notice" aria-required="true">
+      <option value="">Select...</option>
+      <option value="0">Immediately</option>
+      <option value="2">2 weeks</option>
+    </select>
+  </p>
+
+  <!-- Groups -->
+  <fieldset>
+    <legend>Are you authorized to work? *</legend>
+    <label><input type="radio" name="authorized" value="1"> Yes</label>
+    <label><input type="radio" name="authorized" value="0"> No</label>
+  </fieldset>
+  <div>
+    <div><div>Do you need sponsorship?<span>✱</span></div></div>
+    <ul>
+      <li><label><input class="sr-only" type="radio" name="sponsorship" value="yes"><span>Yes</span></label></li>
+      <li><label><input class="sr-only" type="radio" name="sponsorship" value="no"><span>No</span></label></li>
+    </ul>
+  </div>
+  <div role="group" aria-label="Which tools do you use?">
+    <input type="checkbox" id="t1" name="tool_a"><label for="t1">Docker</label>
+    <input type="checkbox" id="t2" name="tool_b"><label for="t2">Git</label>
+  </div>
+  <p><label><input type="checkbox" name="consent" required> I agree to the <a href="#privacy">privacy policy</a></label></p>
+
+  <!-- ARIA combobox: options exist only while typing -->
+  <div>
+    <label id="city-label" for="city">City *</label>
+    <input id="city" name="city" role="combobox" aria-labelledby="city-label" aria-controls="city-list" aria-expanded="false" autocomplete="off">
+    <ul id="city-list" role="listbox" hidden></ul>
+  </div>
+
+  <!-- File inputs hidden behind styled buttons -->
+  <div role="group" aria-labelledby="resume-label">
+    <div id="resume-label">Resume/CV<span>*</span></div>
+    <button type="button">Attach</button>
+    <label class="sr-only" for="resume">Attach</label>
+    <input id="resume" class="sr-only" type="file">
+  </div>
+  <div>
+    <label for="cover">Cover letter</label>
+    <button type="button">Upload file</button>
+    <input id="cover" name="cover_letter" type="file" tabindex="-1" style="display: none">
+  </div>
+  <label>
+    <div>Work sample<span>✱</span></div>
+    <div><a href="#sample">ATTACH FILE</a><input class="sr-only" name="sample" type="file"></div>
+  </label>
+
+  <button type="submit">Submit application</button>
+</form>
+<script>
+  const cities = ["Exampleville", "Sampleton", "Testburg"];
+  const city = document.getElementById("city");
+  const list = document.getElementById("city-list");
+  city.addEventListener("input", () => {
+    const typed = city.value.toLowerCase();
+    list.replaceChildren(...cities.filter((c) => typed && c.toLowerCase().startsWith(typed)).map((c) => {
+      const option = document.createElement("li");
+      option.setAttribute("role", "option");
+      option.textContent = c;
+      option.addEventListener("click", () => { city.value = c; close(); });
+      return option;
+    }));
+    list.hidden = list.children.length === 0;
+    city.setAttribute("aria-expanded", String(!list.hidden));
+  });
+  function close() {
+    list.hidden = true;
+    city.setAttribute("aria-expanded", "false");
+  }
+</script>
+</body>
+</html>
