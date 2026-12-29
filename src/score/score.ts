@@ -6,8 +6,8 @@ import type { Profile, Rules } from "../profile/schema.js";
 
 export const ScoreSchema = z.object({
   level: z.enum(["qualified", "partial", "not_fit"]),
-  /** 0-100, how well the candidate fits. */
-  fit: z.number().int().min(0).max(100),
+  /** How well the candidate fits. The prompt ties it to the level. */
+  fit: z.number().int().min(0).max(100).describe("How well the candidate fits, from 0 to 100"),
   matchedSkills: z.array(z.string()),
   missingSkills: z.array(z.string()),
   /** One or two sentences a person can skim. */
@@ -44,6 +44,11 @@ Levels:
 - "qualified": meets the core requirements (main stack, years, seniority). Missing a nice-to-have is fine.
 - "partial": meets most core requirements; gaps could be learned quickly or offset by related experience (e.g. React asked, candidate has Vue; Java asked as one of several languages). A reasonable hiring manager might still interview them.
 - "not_fit": a core requirement is clearly missing (different primary stack with no overlap, a required license/degree/clearance/citizenship, on-site outside the allowed areas, a remote role limited to countries the candidate isn't in, or a language other than English required).
+
+"fit" is a whole number from 0 to 100, not a yes/no flag or a fraction. It ranks jobs within a level, so use the whole range and avoid giving every job the same number:
+- "qualified": 70 to 100. 95 or more means nearly every requirement is met; 70 means only just qualified.
+- "partial": 40 to 69.
+- "not_fit": 0 to 39.
 
 Be realistic, not generous: a "partial" should be worth the recruiter's time. Only list skills that the posting actually mentions. Write "concerns" only for things that could disqualify the candidate or that they should know before applying.
 

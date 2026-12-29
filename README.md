@@ -59,9 +59,10 @@ Always read the result before you rely on it. Small models can miss or invent de
 npm run discover                  # collect, filter, and score up to 150 new jobs
 npm run discover -- --no-score    # collect and filter only (free)
 npm run discover -- --limit 30    # score at most 30 jobs
+npm run discover -- --recheck     # filter and score saved jobs again, e.g. after editing rules.json
 ```
 
-Jobs are saved in `data/jobhunt.db` (SQLite), so each job is fetched and scored once. The same job on several boards counts once.
+Jobs are saved in `data/jobhunt.db` (SQLite), so each job is fetched and scored once. The same job on several boards counts once. `--recheck` fetches nothing new. It leaves alone jobs a `--submit` run has attempted and jobs found closed.
 
 **Sources**
 
@@ -84,7 +85,7 @@ Each job that passes the filter below is rated `qualified`, `partial` or `not_fi
 `src/match/prefilter.ts` runs cheap checks before any Claude call:
 
 1. **Title** matches one of `targetTitles` (spelling variants like Front-End / Frontend / Front End count as the same) and has none of `excludeTitleWords`.
-2. **Location** is remote (and not restricted to another country), or on-site/hybrid in one of your areas.
+2. **Location** is remote and open to you, or on-site/hybrid in one of your areas. A remote job that names places ("Remote, United States") must name one from `remoteCountries` or say worldwide, global or anywhere. An empty `remoteCountries` accepts any country.
 3. **Salary**, when listed, reaches your monthly minimum after converting currency and period.
 
 ## Applying

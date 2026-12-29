@@ -94,6 +94,22 @@ export class JobStore {
     this.db.prepare("UPDATE jobs SET status = ? WHERE key = ?").run(status, key);
   }
 
+  /**
+   * Sends saved jobs back through the filter and scoring, for when the rules or the checks change.
+   * Leaves alone postings found closed and any that a real run tried to submit. Returns how many were reset.
+   */
+  resetForRecheck(): number {
+    const r = this.db
+      .prepare(`
+        UPDATE jobs SET prefilter = NULL, score = NULL, status = 'new'
+        WHERE status IN ('new', 'skipped', 'to_apply', 'needs_review') AND NOT EXISTS (
+          SELECT 1 FROM applications a JOIN jobs j ON j.key = a.job_key
+          WHERE j.source = jobs.source AND j.source_id = jobs.source_id AND (a.mode = 'submit' OR a.outcome = 'closed')
+        )`)
+      .run();
+    return Number(r.changes);
+  }
+
   /** Jobs never run through the prefilter. */
   unfiltered(): StoredJob[] {
     return this.query("SELECT * FROM jobs WHERE prefilter IS NULL");

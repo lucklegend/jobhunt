@@ -4,6 +4,7 @@
  *   npm run discover                 # fetch, filter and score up to 150 jobs
  *   npm run discover -- --no-score   # fetch and filter only (no API cost)
  *   npm run discover -- --limit 50   # score at most 50 jobs this run
+ *   npm run discover -- --recheck    # filter and score the saved jobs again; fetch nothing
  */
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -19,7 +20,11 @@ import type { Source } from "../sources/util.js";
 import { JobStore } from "../store/db.js";
 
 const { values: args } = parseArgs({
-  options: { "no-score": { type: "boolean", default: false }, limit: { type: "string", default: "150" } },
+  options: {
+    "no-score": { type: "boolean", default: false },
+    limit: { type: "string", default: "150" },
+    recheck: { type: "boolean", default: false },
+  },
 });
 const dataDir = process.env.JOBHUNT_DATA ?? "data";
 
@@ -58,8 +63,12 @@ async function mapLimit<T>(items: T[], limit: number, fn: (item: T) => Promise<v
 const { profile, rules } = await loadSetup(dataDir);
 const store = new JobStore(process.env.JOBHUNT_DB ?? join(dataDir, "jobhunt.db"));
 
-console.log("Collecting jobs...");
-await collect(store, [...boardSources, ...atsSources(await loadCompanies())]);
+if (args.recheck) {
+  console.log(`Rechecking ${store.resetForRecheck()} saved jobs...`);
+} else {
+  console.log("Collecting jobs...");
+  await collect(store, [...boardSources, ...atsSources(await loadCompanies())]);
+}
 
 const unfiltered = store.unfiltered();
 let passed = 0;
@@ -68,7 +77,7 @@ for (const job of unfiltered) {
   store.setPrefilter(job.key, r);
   if (r.pass) passed++;
 }
-console.log(`Filtered ${unfiltered.length} new jobs: ${passed} passed title/location/salary checks.`);
+console.log(`Filtered ${unfiltered.length} jobs: ${passed} passed title/location/salary checks.`);
 
 if (!args["no-score"]) {
   const toScore = store.unscored(Number(args.limit));
