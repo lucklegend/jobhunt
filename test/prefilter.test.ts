@@ -45,6 +45,30 @@ describe("prefilter", () => {
     expect(prefilter(job({ location: "Remote (APAC only)" }), rules).pass).toBe(true);
   });
 
+  it("rejects a remote job that names only other places, however it is worded", () => {
+    for (const location of ["Remote, United States", "Remote - Canada", "Remote, Canada; Remote, United States", "Home based - EMEA", "Remote - Europe,  Israel", "Anywhere in the US", "Remote / London", "Remote - Malaysia"]) {
+      expect(prefilter(job({ location }), rules).pass, location).toBe(false);
+      expect(prefilter(job({ location, remote: true }), rules).pass, `${location} (flagged remote)`).toBe(false);
+    }
+  });
+
+  it("accepts a remote job open to the candidate's region or to everyone", () => {
+    for (const location of ["Remote", "Fully remote", "Remote, Global", "Remote, APAC", "Home based - Worldwide", "Remote - Argentina, Philippines only", "Home Based - Americas; Home Based - APAC", "Remote - APAC,  EMEA,  Canada", "Anywhere"]) {
+      expect(prefilter(job({ location }), rules).pass, location).toBe(true);
+    }
+    expect(prefilter(job({ location: "", remote: true }), rules).pass).toBe(true);
+  });
+
+  it("judges each listed location by its own setup", () => {
+    expect(prefilter(job({ location: "Home based - EMEA; Office Based - Makati, Philippines" }), rules).pass).toBe(true);
+    expect(prefilter(job({ location: "Home based - EMEA; Office Based - Taipei, Taiwan" }), rules).pass).toBe(false);
+  });
+
+  it("accepts any country when remoteCountries is empty", () => {
+    const open = { ...rules, locations: { ...rules.locations, remoteCountries: [] } };
+    expect(prefilter(job({ location: "Remote, United States" }), open).pass).toBe(true);
+  });
+
   it("compares salary in PHP per month", () => {
     const low = job({ salary: { min: 40000, max: 60000, currency: "PHP", period: "month" } });
     const usd = job({ salary: { min: 30000, max: 42000, currency: "USD", period: "year" } }); // 42000*58/12 = 203,000

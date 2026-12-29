@@ -1,4 +1,5 @@
 import type { Rules } from "../profile/schema.js";
+import { checkLocation, hasWord } from "./location.js";
 
 /** A job posting as collected from any source. */
 export interface Job {
@@ -35,9 +36,6 @@ export function normalizeTitle(s: string): string {
     .trim();
 }
 
-const hasWord = (haystack: string, needle: string) =>
-  new RegExp(`(^|[^a-z0-9])${needle.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}($|[^a-z0-9])`).test(haystack);
-
 function checkTitle(job: Job, rules: Rules, reasons: string[]): boolean {
   const title = normalizeTitle(job.title);
   const excluded = rules.excludeTitleWords.find((w) => hasWord(title, normalizeTitle(w)));
@@ -51,39 +49,6 @@ function checkTitle(job: Job, rules: Rules, reasons: string[]): boolean {
     return false;
   }
   reasons.push(`title matches "${target}"`);
-  return true;
-}
-
-function isRemote(job: Job): boolean {
-  if (job.remote !== undefined) return job.remote;
-  return /\b(remote|work from home|wfh|anywhere)\b/i.test(job.location);
-}
-
-function checkLocation(job: Job, rules: Rules, reasons: string[]): boolean {
-  const loc = job.location.toLowerCase();
-  if (isRemote(job)) {
-    if (!rules.locations.remote) {
-      reasons.push("remote job, but remote is turned off");
-      return false;
-    }
-    const countries = rules.locations.remoteCountries;
-    // A remote job that names regions/countries none of which are ours is likely restricted.
-    if (countries.length && /\b(only|based in|must reside|residents? of)\b/i.test(loc)) {
-      const ok = countries.some((c) => loc.includes(c.toLowerCase()));
-      if (!ok) {
-        reasons.push(`remote but restricted to "${job.location}"`);
-        return false;
-      }
-    }
-    reasons.push("remote");
-    return true;
-  }
-  const place = rules.locations.onsiteOrHybrid.find((p) => loc.includes(p.toLowerCase()));
-  if (!place) {
-    reasons.push(`on-site/hybrid in "${job.location}", outside allowed areas`);
-    return false;
-  }
-  reasons.push(`on-site/hybrid in allowed area "${place}"`);
   return true;
 }
 
@@ -129,6 +94,9 @@ function checkSalary(job: Job, rules: Rules, reasons: string[]): boolean {
 export function prefilter(job: Job, rules: Rules): PrefilterResult {
   const reasons: string[] = [];
   // Run every check so the reasons explain all problems, not just the first.
-  const results = [checkTitle(job, rules, reasons), checkLocation(job, rules, reasons), checkSalary(job, rules, reasons)];
-  return { pass: results.every(Boolean), reasons };
+  const title = checkTitle(job, rules, reasons);
+  const location = checkLocation(job, rules);
+  reasons.push(location.reason);
+  const salary = checkSalary(job, rules, reasons);
+  return { pass: title && location.pass && salary, reasons };
 }

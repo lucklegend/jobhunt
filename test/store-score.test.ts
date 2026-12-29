@@ -38,6 +38,32 @@ describe("JobStore", () => {
   });
 });
 
+describe("resetForRecheck", () => {
+  const now = new Date("2026-12-29T00:00:00Z");
+  const base = { ats: "greenhouse", localDay: "2026-12-29", now };
+
+  it("resets filtered, scored and dry-run jobs, but not closed or submit-attempted ones", () => {
+    const store = new JobStore(":memory:");
+    store.addJobs(["dry", "sent", "closed", "skipped"].map((title, i) => job({ id: String(i), title })));
+    const score: Score = { level: "qualified", fit: 1, matchedSkills: [], missingSkills: [], summary: "", concerns: [] };
+    for (const j of store.unfiltered()) {
+      store.setPrefilter(j.key, { pass: true, reasons: [] });
+      store.setScore(j.key, score, "skipped");
+    }
+    const log = store.applications();
+    log.finish(log.start({ ...base, jobKey: "acme|dry", mode: "dry_run" }), { outcome: "needs_review", jobStatus: "needs_review", now });
+    const sent = log.start({ ...base, jobKey: "acme|sent", mode: "submit" });
+    log.markSubmitting(sent, 5);
+    log.finish(sent, { outcome: "unconfirmed", jobStatus: "needs_review", now });
+    log.finish(log.start({ ...base, jobKey: "acme|closed", mode: "dry_run" }), { outcome: "closed", jobStatus: "skipped", now });
+
+    expect(store.resetForRecheck()).toBe(2);
+    expect(store.unfiltered().map((j) => j.title).sort()).toEqual(["dry", "skipped"]);
+    expect(store.byStatus("new").every((j) => j.score === undefined)).toBe(true);
+    expect(store.byStatus("needs_review").map((j) => j.title)).toEqual(["sent"]);
+  });
+});
+
 describe("Scorer", () => {
   it("sends a cached system prompt and returns the parsed score", async () => {
     const score: Score = { level: "qualified", fit: 88, matchedSkills: ["Laravel"], missingSkills: [], summary: "Strong match", concerns: [] };
@@ -55,6 +81,7 @@ describe("Scorer", () => {
     expect(sent.system[0].cache_control).toEqual({ type: "ephemeral" });
     expect(sent.system[0].text).toContain(profile.headline);
     expect(sent.system[0].text).toContain("PHP 70000 per month");
+    expect(sent.system[0].text).toContain("from 0 to 100");
     expect(sent.messages[0].content).toContain("Title: Full Stack Developer");
     expect(scorer.usage).toEqual({ input: 100, cacheRead: 900, cacheWrite: 0, output: 50 });
   });
