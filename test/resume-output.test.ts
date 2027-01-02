@@ -7,6 +7,7 @@ import { ProfileSchema } from "../src/profile/schema.js";
 import { classifyExisting, saveProfile } from "../src/resume/output.js";
 
 const profile = ProfileSchema.parse(example);
+const now = new Date("2026-12-22T09:30:15Z");
 
 describe("classifyExisting", () => {
   it("treats a missing file as missing", () => {
@@ -45,7 +46,7 @@ describe("saveProfile", () => {
 
   it("writes a new file that parses back to the profile and leaves no temp file", async () => {
     const path = join(dir, "profile.json");
-    const result = await saveProfile(path, profile, { backup: false });
+    const result = await saveProfile(path, profile, { backup: false, now });
     const text = await readFile(path, "utf8");
     expect(result.backupPath).toBeUndefined();
     expect(text.endsWith("\n")).toBe(true);
@@ -53,18 +54,29 @@ describe("saveProfile", () => {
     expect(await readdir(dir)).toEqual(["profile.json"]);
   });
 
-  it("keeps the old content in a .bak when asked", async () => {
+  it("keeps the old content in a timestamped .bak when asked", async () => {
     const path = join(dir, "profile.json");
     await writeFile(path, "old hand-written content");
-    const result = await saveProfile(path, profile, { backup: true });
-    expect(result.backupPath).toBe(`${path}.bak`);
-    expect(await readFile(`${path}.bak`, "utf8")).toBe("old hand-written content");
+    const result = await saveProfile(path, profile, { backup: true, now });
+    expect(result.backupPath).toBe(`${path}.20261222-093015.bak`);
+    expect(await readFile(`${path}.20261222-093015.bak`, "utf8")).toBe("old hand-written content");
     expect(ProfileSchema.parse(JSON.parse(await readFile(path, "utf8")))).toEqual(profile);
+  });
+
+  it("never overwrites an earlier backup, even from the same second", async () => {
+    const path = join(dir, "profile.json");
+    await writeFile(path, "hand-filled original");
+    const first = await saveProfile(path, profile, { backup: true, now });
+    const imported = await readFile(path, "utf8");
+    const second = await saveProfile(path, { ...profile, yearsOfExperience: 99 }, { backup: true, now });
+    expect(first.backupPath).not.toBe(second.backupPath);
+    expect(await readFile(first.backupPath ?? "", "utf8")).toBe("hand-filled original");
+    expect(await readFile(second.backupPath ?? "", "utf8")).toBe(imported);
   });
 
   it("makes no backup when there is nothing to back up", async () => {
     const path = join(dir, "profile.json");
-    const result = await saveProfile(path, profile, { backup: true });
+    const result = await saveProfile(path, profile, { backup: true, now });
     expect(result.backupPath).toBeUndefined();
     expect(await readdir(dir)).toEqual(["profile.json"]);
   });
@@ -72,7 +84,7 @@ describe("saveProfile", () => {
   it("overwrites without a backup when not asked", async () => {
     const path = join(dir, "profile.json");
     await writeFile(path, "old");
-    await saveProfile(path, profile, { backup: false });
+    await saveProfile(path, profile, { backup: false, now });
     expect(await readdir(dir)).toEqual(["profile.json"]);
   });
 });

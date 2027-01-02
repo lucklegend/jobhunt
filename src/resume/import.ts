@@ -2,6 +2,7 @@ import { z } from "zod";
 import { ProfileSchema, type Profile } from "../profile/schema.js";
 import { feedbackMessage, resumeMessage, systemPrompt } from "./prompt.js";
 import { repairProfile } from "./repair.js";
+import { isRecord } from "./is-record.js";
 import type { ChatMessage, ProfileExtractor } from "./types.js";
 
 export type ImportResult =
@@ -58,8 +59,4 @@ function parseJson(text: string): { ok: true; value: unknown } | { ok: false } {
   } catch {
     return { ok: false };
   }
-}
-
-function isRecord(v: unknown): v is Record<string, unknown> {
-  return typeof v === "object" && v !== null && !Array.isArray(v);
 }

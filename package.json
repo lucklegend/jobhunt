@@ -9,13 +9,15 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "discover": "tsx --env-file-if-exists=.env src/cli/discover.ts",
-    "import-resume": "tsx --env-file-if-exists=.env src/cli/import-resume.ts"
+    "import-resume": "tsx --env-file-if-exists=.env src/cli/import-resume.ts",
+    "apply": "node --import tsx --env-file-if-exists=.env src/cli/apply.ts"
   },
   "engines": {
     "node": ">=20"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.21.0",
+    "playwright-core": "^1.66.1",
     "unpdf": "^3.1.0",
     "zod": "^4.6.7"
   },

@@ -1,7 +1,8 @@
 import { z } from "zod";
+import { isRecord } from "./is-record.js";
 
 /** "-" and "()" normalise to "", so they are covered by the empty string. */
-const PLACEHOLDERS = new Set(["", "n/a", "na", "none", "null", "unknown", "not specified", "not provided", "not available"]);
+const PLACEHOLDERS = new Set(["", "n/a", "n.a", "na", "none", "null", "unknown", "not specified", "not provided", "not available"]);
 const ONGOING = new Set(["present", "current", "now"]);
 const MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
 const UrlSchema = z.string().url();
@@ -19,8 +20,8 @@ export function repairProfile(raw: unknown, opts: { fallbackTimezone: string }):
 
   requireStrings(profile, ["phone", "headline", "summary"], "", notes);
   if (isRecord(profile.name)) {
-    dropPlaceholders(profile.name, ["middle"]);
-    requireStrings(profile.name, ["first", "last"], "name.", notes);
+    dropPlaceholders(profile.name, ["middle"], isNamePlaceholder);
+    requireStrings(profile.name, ["first", "last"], "name.", notes, isNamePlaceholder);
   }
   if (isRecord(profile.location)) {
     dropPlaceholders(profile.location, ["province", "postalCode"]);
@@ -73,10 +74,6 @@ export function repairProfile(raw: unknown, opts: { fallbackTimezone: string }):
   return { value: profile, notes };
 }
 
-function isRecord(v: unknown): v is Record<string, unknown> {
-  return typeof v === "object" && v !== null && !Array.isArray(v);
-}
-
 function trimRecord(record: Record<string, unknown>): Record<string, unknown> {
   return Object.fromEntries(Object.entries(record).map(([key, v]) => [key, trimStrings(v)]));
 }
@@ -97,21 +94,30 @@ function isPlaceholder(v: unknown): boolean {
   return v === null || (typeof v === "string" && PLACEHOLDERS.has(normalise(v)));
 }
 
+/**
+ * Like isPlaceholder, but for a person's name: a lone word of letters ("Na", "None", "Null") may be
+ * a real name, so it is kept. Punctuated forms ("N/A", "(none)", "-") and phrases are still placeholders.
+ */
+function isNamePlaceholder(v: unknown): boolean {
+  if (typeof v === "string" && /^\p{L}+$/u.test(v)) return false;
+  return isPlaceholder(v);
+}
+
 function isOngoing(v: unknown): boolean {
   return typeof v === "string" && ONGOING.has(normalise(v));
 }
 
 /** Deletes optional fields the model filled with a placeholder. */
-function dropPlaceholders(record: Record<string, unknown>, keys: string[]): void {
+function dropPlaceholders(record: Record<string, unknown>, keys: string[], test = isPlaceholder): void {
   for (const key of keys) {
-    if (isPlaceholder(record[key])) delete record[key];
+    if (test(record[key])) delete record[key];
   }
 }
 
 /** Blanks required fields the model filled with a placeholder, and says so. */
-function requireStrings(record: Record<string, unknown>, keys: string[], path: string, notes: string[]): void {
+function requireStrings(record: Record<string, unknown>, keys: string[], path: string, notes: string[], test = isPlaceholder): void {
   for (const key of keys) {
-    if (!isPlaceholder(record[key])) continue;
+    if (!test(record[key])) continue;
     record[key] = "";
     notes.push(`${path}${key} was not in the resume; fill it in by hand`);
   }

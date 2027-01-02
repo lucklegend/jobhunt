@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { checkOllama, ollamaChat, ollamaConfig, type FetchLike } from "../src/ollama/client.js";
 
-const json = (body: unknown, init?: ResponseInit) => new Response(JSON.stringify(body), init);
+function json(body: unknown, init?: ResponseInit) {
+  return new Response(JSON.stringify(body), init);
+}
 
 describe("ollamaConfig", () => {
   it("adds http:// and drops a trailing slash", () => {

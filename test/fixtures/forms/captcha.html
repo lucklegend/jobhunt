@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Test Role</title></head>
+<body>
+<!-- The frame's path stands in for the real host, so the test loads nothing from it. The query of the page picks the state. -->
+<form action="/submit" method="post">
+  <label>Email<input name="email" type="email"></label>
+  <button type="submit">Submit application</button>
+</form>
+<div id="holder"></div>
+<script>
+  const frames = {
+    hcaptcha: ["/hcaptcha.com/captcha/v1/static/hcaptcha.html#frame=challenge", ""],
+    "hcaptcha-checkbox": ["/hcaptcha.com/captcha/v1/static/hcaptcha.html#frame=checkbox", ""],
+    "hcaptcha-idle": ["/hcaptcha.com/captcha/v1/static/hcaptcha.html#frame=challenge", "visibility: hidden; opacity: 0; position: absolute; top: -10000px"],
+    "hcaptcha-invisible": ["/hcaptcha.com/captcha/v1/static/hcaptcha.html#frame=checkbox-invisible", ""],
+    recaptcha: ["/recaptcha/api2/bframe?k=test", ""],
+    "recaptcha-enterprise": ["/recaptcha/enterprise/bframe?k=test", ""],
+    "recaptcha-net": ["/www.recaptcha.net/recaptcha/enterprise/bframe?k=test", ""],
+    "recaptcha-checkbox": ["/recaptcha/api2/anchor?k=test&size=normal", ""],
+    turnstile: ["/challenges.cloudflare.com/turnstile", ""],
+  };
+  const [src, style] = frames[location.search.slice(1)];
+  const holder = document.getElementById("holder");
+  holder.style.cssText = style;
+  // Cloudflare draws its widget in a closed shadow root.
+  const root = src.includes("cloudflare") ? holder.attachShadow({ mode: "closed" }) : holder;
+  root.innerHTML = `<iframe src="${src}" width="300" height="300"></iframe>`;
+</script>
+</body>
+</html>

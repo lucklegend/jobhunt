@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Test Role</title></head>
+<body>
+<form action="/submit" method="post">
+  <fieldset>
+    <legend>Do you need a visa? *</legend>
+    <label><input type="radio" name="visa" value="1"> Yes</label>
+    <label><input type="radio" name="visa" value="0"> No</label>
+  </fieldset>
+  <div id="more"></div>
+  <button type="submit">Submit application</button>
+</form>
+<script>
+  document.querySelector("[name=visa]").addEventListener("change", () => {
+    document.getElementById("more").innerHTML = "<label>Which visa? *<input name='visa_type'></label>";
+  });
+</script>
+</body>
+</html>

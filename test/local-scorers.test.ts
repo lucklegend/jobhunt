@@ -52,6 +52,8 @@ describe("OllamaScorer", () => {
     expect(await o.score(job("React and Vue"))).toEqual(rating);
     expect(body.model).toBe("qwen3:8b");
     expect(body.format.required).toContain("level");
+    // Without a limit, a model caught in a loop never finishes its reply.
+    expect(body.options.num_predict).toBeGreaterThan(0);
     expect(body.messages[0].content).toContain("Full Stack Developer");
   });
 
